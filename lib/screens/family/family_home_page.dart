@@ -3,11 +3,16 @@ import 'package:flutter/material.dart';
 import '../../data/sample_data.dart';
 import '../../models/app_user.dart';
 import '../../models/family_link.dart';
+import '../../models/health_record.dart';
 import '../../services/account_service.dart';
+import '../../services/control_service.dart';
+import '../../services/health_record_service.dart';
 import '../../theme.dart';
 import '../../utils.dart';
 import '../../widgets/common.dart';
 import '../../widgets/health_widgets.dart';
+import '../control/control_page.dart';
+import '../health/health_records_page.dart';
 import 'link_patient_screen.dart';
 
 /// Dashboard keluarga: memantau kondisi pasien yang sudah tertaut.
@@ -24,12 +29,14 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: accounts,
+      listenable: Listenable.merge([accounts, controls, healthRecords]),
       builder: (context, _) {
         final me = accounts.currentUser!;
         final patients = accounts.linkedUsers(LinkStatus.disetujui);
         final waiting = accounts.linkedUsers(LinkStatus.menunggu);
         final patient = patients.where((p) => p.id == selectedId).firstOrNull ?? patients.firstOrNull;
+        final nextControl = patient == null ? null : controls.nextOf(patient.id);
+        final lastComplaint = patient == null ? null : healthRecords.latestOf(patient.id, RecordType.keluhan);
 
         return PageBackground(
           child: SafeArea(
@@ -59,16 +66,37 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
                   _PatientHeroCard(patient: patient),
                   const SizedBox(height: 16),
                   _AiSummaryBanner(patient: patient),
+                  if (nextControl != null && nextControl.needsReferralReminder) ...[
+                    const SizedBox(height: 12),
+                    ControlReminderBanner(
+                      visit: nextControl,
+                      message: 'Bantu ${patient.shortName} mengurus surat rujukan sebelum kontrol.',
+                      onTap: () => openControlPage(context, patient, readOnly: true),
+                    ),
+                  ],
                   const SectionTitle('Obat hari ini'),
                   TodayDosesCard(doses: SampleData.todayDoses()),
                   const SectionTitle('Riwayat 7 hari'),
                   const _WeekHistoryCard(),
-                  const SectionTitle('Tensi minggu ini'),
-                  const _BloodPressureCard(),
+                  SectionTitle(
+                    'Catatan kesehatan',
+                    action: 'Lihat semua',
+                    onAction: () => openHealthRecords(context, patient, readOnly: true),
+                  ),
+                  BloodPressureChart(
+                    records: healthRecords.recordsOf(patient.id, type: RecordType.tensi),
+                  ),
+                  if (lastComplaint != null) ...[
+                    const SizedBox(height: 12),
+                    _ComplaintCard(record: lastComplaint),
+                  ],
                   const SectionTitle('Stok obat'),
                   const _StockCard(),
                   const SectionTitle('Kontrol berikutnya'),
-                  const ControlCard(),
+                  ControlCard(
+                    visit: nextControl,
+                    onTap: () => openControlPage(context, patient, readOnly: true),
+                  ),
                 ],
               ],
             ),
@@ -185,6 +213,9 @@ class _PatientHeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final tensi = healthRecords.latestOf(patient.id, RecordType.tensi);
+    final sugar = healthRecords.latestOf(patient.id, RecordType.gulaDarah);
+
     return AppCard(
       padding: const EdgeInsets.all(14),
       child: Row(
@@ -245,21 +276,21 @@ class _PatientHeroCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 16),
-          const Expanded(
+          Expanded(
             child: Column(
               children: [
                 Row(
                   children: [
                     Expanded(
-                      child: _Stat(Icons.favorite_rounded, AppColors.red, SampleData.lastBloodPressure, 'Tensi'),
+                      child: _Stat(Icons.favorite_rounded, AppColors.red, tensi?.valueText ?? '-', 'Tensi'),
                     ),
                     Expanded(
-                      child: _Stat(Icons.water_drop_rounded, AppColors.orange, SampleData.lastBloodSugar, 'Gula darah'),
+                      child: _Stat(Icons.water_drop_rounded, AppColors.orange, sugar?.valueText ?? '-', 'Gula darah'),
                     ),
                   ],
                 ),
-                SizedBox(height: 18),
-                Row(
+                const SizedBox(height: 18),
+                const Row(
                   children: [
                     Expanded(
                       child: _Stat(Icons.check_circle_rounded, AppColors.green, SampleData.adherence, 'Kepatuhan'),
@@ -509,98 +540,31 @@ class _Legend extends StatelessWidget {
   }
 }
 
-/// Grafik batang sederhana untuk tensi sistolik 7 hari (tanpa paket grafik).
-class _BloodPressureCard extends StatelessWidget {
-  const _BloodPressureCard();
+/// Keluhan terakhir yang dicatat pasien.
+class _ComplaintCard extends StatelessWidget {
+  const _ComplaintCard({required this.record});
+
+  final HealthRecord record;
 
   @override
   Widget build(BuildContext context) {
-    final days = SampleData.lastSevenDays;
-    const values = SampleData.weekSystolic;
-
     return AppCard(
-      child: Column(
+      padding: const EdgeInsets.all(16),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Rata-rata', style: TextStyle(fontSize: 13, color: AppColors.textSoft)),
-                    Text.rich(
-                      TextSpan(children: [
-                        TextSpan(
-                          text: SampleData.averageBloodPressure,
-                          style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800),
-                        ),
-                        TextSpan(
-                          text: ' mmHg',
-                          style: TextStyle(fontSize: 13, color: AppColors.textSoft, fontWeight: FontWeight.w600),
-                        ),
-                      ]),
-                    ),
-                  ],
-                ),
-              ),
-              StatusChip('Sedikit tinggi', color: AppColors.orange, icon: Icons.trending_up_rounded),
-            ],
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            height: 150,
-            child: Row(
+          const SoftIcon(Icons.sick_rounded, color: AppColors.blue, size: 44),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (var i = 0; i < values.length; i++)
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Text(
-                          '${values[i]}',
-                          style: const TextStyle(fontSize: 11, color: AppColors.textSoft, fontWeight: FontWeight.w600),
-                        ),
-                        const SizedBox(height: 6),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 7),
-                            child: Stack(
-                              alignment: Alignment.bottomCenter,
-                              children: [
-                                // Batang latar (abu-ungu)
-                                Container(
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primarySoft,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                ),
-                                // Batang nilai: tinggi 100–160 mmHg dipetakan ke 10–100%
-                                FractionallySizedBox(
-                                  heightFactor: ((values[i] - 100) / 60).clamp(0.1, 1.0),
-                                  widthFactor: 1,
-                                  child: Container(
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(10),
-                                      gradient: const LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        colors: [AppColors.primaryLight, AppColors.primary],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          days[i],
-                          style: const TextStyle(fontSize: 12, color: AppColors.textSoft, fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ),
-                  ),
+                Text(
+                  'Keluhan terakhir · ${dayLabel(record.time)}, ${formatTime(record.time)}',
+                  style: const TextStyle(color: AppColors.textSoft, fontSize: 12.5),
+                ),
+                const SizedBox(height: 4),
+                Text(record.note, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.4)),
               ],
             ),
           ),

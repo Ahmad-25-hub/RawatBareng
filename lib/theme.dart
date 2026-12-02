@@ -95,6 +95,12 @@ ThemeData buildTheme() {
         side: const BorderSide(color: AppColors.border, width: 1.5),
       ),
     ),
+    datePickerTheme: const DatePickerThemeData(backgroundColor: Colors.white),
+    timePickerTheme: const TimePickerThemeData(backgroundColor: Colors.white),
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      backgroundColor: AppColors.primary,
+      foregroundColor: Colors.white,
+    ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: AppColors.text,

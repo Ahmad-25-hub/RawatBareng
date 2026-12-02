@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 
 import '../../data/sample_data.dart';
+import '../../models/app_user.dart';
+import '../../models/health_record.dart';
 import '../../services/account_service.dart';
+import '../../services/control_service.dart';
+import '../../services/health_record_service.dart';
 import '../../theme.dart';
 import '../../utils.dart';
 import '../../widgets/common.dart';
 import '../../widgets/health_widgets.dart';
+import '../control/control_page.dart';
+import '../health/health_records_page.dart';
 
 /// Dashboard pasien. Huruf dan tombol dibuat besar agar nyaman untuk lansia.
 class PatientHomePage extends StatefulWidget {
@@ -37,56 +43,72 @@ class _PatientHomePageState extends State<PatientHomePage> {
     final user = accounts.currentUser!;
     final taken = doses.where((d) => d.status == DoseStatus.sudah).length;
 
-    return PageBackground(
-      child: SafeArea(
-        bottom: false,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
-          children: [
-            const TopBar(),
-            const SizedBox(height: 24),
-            Text('${greeting()},', style: const TextStyle(fontSize: 16, color: AppColors.textSoft)),
-            Text(
-              '${user.shortName} 👋',
-              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
-            ),
-            const SizedBox(height: 20),
-            _NextDoseCard(dose: nextDose, onTaken: markTaken, onPostpone: postpone),
-            const SizedBox(height: 16),
-            _ProgressCard(taken: taken, total: doses.length),
-            const SectionTitle('Menu'),
-            _MenuGrid(onOpenFamily: widget.onOpenFamily),
-            const SectionTitle('Jadwal hari ini'),
-            TodayDosesCard(doses: doses),
-            const SectionTitle('Kesehatan terakhir'),
-            const Row(
+    // Dibangun ulang setiap jadwal kontrol atau catatan kesehatan berubah.
+    return ListenableBuilder(
+      listenable: Listenable.merge([controls, healthRecords]),
+      builder: (context, _) {
+        final nextControl = controls.nextOf(user.id);
+
+        return PageBackground(
+          child: SafeArea(
+            bottom: false,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
               children: [
-                Expanded(
-                  child: HealthStatTile(
-                    icon: Icons.favorite_rounded,
-                    color: AppColors.red,
-                    label: 'Tensi',
-                    value: SampleData.lastBloodPressure,
-                    unit: 'mmHg',
-                  ),
+                const TopBar(),
+                const SizedBox(height: 24),
+                Text('${greeting()},', style: const TextStyle(fontSize: 16, color: AppColors.textSoft)),
+                Text(
+                  '${user.shortName} 👋',
+                  style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
                 ),
-                SizedBox(width: 12),
-                Expanded(
-                  child: HealthStatTile(
-                    icon: Icons.water_drop_rounded,
-                    color: AppColors.orange,
-                    label: 'Gula darah',
-                    value: SampleData.lastBloodSugar,
-                    unit: 'mg/dL',
+                const SizedBox(height: 20),
+                _NextDoseCard(dose: nextDose, onTaken: markTaken, onPostpone: postpone),
+                const SizedBox(height: 16),
+                _ProgressCard(taken: taken, total: doses.length),
+                if (nextControl != null && nextControl.needsReferralReminder) ...[
+                  const SizedBox(height: 16),
+                  ControlReminderBanner(
+                    visit: nextControl,
+                    message: 'Siapkan surat rujukan dari sekarang supaya obat tidak sampai habis.',
+                    onTap: () => openControlPage(context, user),
                   ),
+                ],
+                const SectionTitle('Menu'),
+                _MenuGrid(patient: user, onOpenFamily: widget.onOpenFamily),
+                const SectionTitle('Jadwal hari ini'),
+                TodayDosesCard(doses: doses),
+                SectionTitle(
+                  'Kesehatan terakhir',
+                  action: 'Catat',
+                  onAction: () => openHealthRecords(context, user),
                 ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: HealthStatTile(
+                        type: RecordType.tensi,
+                        record: healthRecords.latestOf(user.id, RecordType.tensi),
+                        onTap: () => openHealthRecords(context, user),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: HealthStatTile(
+                        type: RecordType.gulaDarah,
+                        record: healthRecords.latestOf(user.id, RecordType.gulaDarah),
+                        onTap: () => openHealthRecords(context, user),
+                      ),
+                    ),
+                  ],
+                ),
+                const SectionTitle('Kontrol berikutnya'),
+                ControlCard(visit: nextControl, onTap: () => openControlPage(context, user)),
               ],
             ),
-            const SectionTitle('Kontrol berikutnya'),
-            const ControlCard(),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -266,8 +288,9 @@ class _ProgressCard extends StatelessWidget {
 
 /// Menu utama pasien. Sebagian besar fitur menyusul.
 class _MenuGrid extends StatelessWidget {
-  const _MenuGrid({required this.onOpenFamily});
+  const _MenuGrid({required this.patient, required this.onOpenFamily});
 
+  final AppUser patient;
   final VoidCallback onOpenFamily;
 
   @override
@@ -275,8 +298,8 @@ class _MenuGrid extends StatelessWidget {
     final items = [
       (Icons.medication_rounded, 'Jadwal Obat', AppColors.red, () => showSoon(context, 'Jadwal obat')),
       (Icons.inventory_2_rounded, 'Stok Obat', AppColors.orange, () => showSoon(context, 'Stok obat')),
-      (Icons.monitor_heart_rounded, 'Kesehatan', AppColors.blue, () => showSoon(context, 'Catatan kesehatan')),
-      (Icons.event_available_rounded, 'Kontrol', AppColors.green, () => showSoon(context, 'Jadwal kontrol')),
+      (Icons.monitor_heart_rounded, 'Kesehatan', AppColors.blue, () => openHealthRecords(context, patient)),
+      (Icons.event_available_rounded, 'Kontrol', AppColors.green, () => openControlPage(context, patient)),
       (Icons.people_alt_rounded, 'Keluarga', AppColors.primary, onOpenFamily),
       (Icons.auto_awesome_rounded, 'Tanya Obat', AppColors.pink, () => showSoon(context, 'Tanya obat')),
     ];

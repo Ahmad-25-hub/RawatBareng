@@ -5,7 +5,8 @@ import '../utils.dart';
 
 // DATA CONTOH untuk tampilan dashboard.
 // Nanti diganti data asli setelah fitur jadwal obat (D2), catat minum (D4),
-// stok obat (D5), jadwal kontrol (D6), dan catatan kesehatan (D7) dibuat.
+// dan stok obat (D5) dibuat. Jadwal kontrol (D6) dan catatan kesehatan (D7)
+// sudah memakai data asli dari services/.
 
 class Medicine {
   const Medicine({
@@ -66,9 +67,6 @@ class SampleData {
         Dose('19.00', metformin, DoseStatus.belum),
       ];
 
-  // Catatan kesehatan terakhir
-  static const lastBloodPressure = '140/90';
-  static const lastBloodSugar = '120';
   static const adherence = '86%'; // 18 dari 21 dosis
 
   // Riwayat 7 hari, dari 6 hari lalu sampai hari ini
@@ -81,17 +79,10 @@ class SampleData {
     DayResult.lengkap,
     DayResult.sebagian,
   ];
-  static const weekSystolic = [138, 142, 135, 150, 146, 136, 140];
-  static const averageBloodPressure = '141/89';
 
   static List<String> get lastSevenDays => [
         for (var i = 6; i >= 0; i--) shortDay(DateTime.now().subtract(Duration(days: i))),
       ];
-
-  // Jadwal kontrol
-  static const daysToControl = 9;
-  static DateTime get nextControl => DateTime.now().add(const Duration(days: daysToControl));
-  static const controlPlace = 'Poli Penyakit Dalam · RSUD Kota';
 
   // Contoh ringkasan mingguan (nanti dibuat oleh AI-3)
   static String weeklySummary(String name) =>

@@ -223,16 +223,69 @@ class PageTitle extends StatelessWidget {
 }
 
 /// Judul tiap bagian, misalnya "Jadwal hari ini".
+/// Bisa diberi tombol teks di kanan, misalnya "Lihat semua".
 class SectionTitle extends StatelessWidget {
-  const SectionTitle(this.title, {super.key});
+  const SectionTitle(this.title, {super.key, this.action, this.onAction});
 
   final String title;
+  final String? action;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 28, 4, 12),
-      child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+          ),
+          if (action != null)
+            GestureDetector(
+              onTap: onAction,
+              child: Text(
+                action!,
+                style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Kotak yang tampak seperti kolom isian, untuk memilih tanggal atau jam.
+class PickerField extends StatelessWidget {
+  const PickerField({super.key, required this.icon, required this.text, required this.onTap});
+
+  final IconData icon;
+  final String text;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: AppColors.textSoft),
+              const SizedBox(width: 12),
+              Expanded(child: Text(text, style: const TextStyle(fontSize: 16))),
+              const Icon(Icons.expand_more_rounded, color: AppColors.textSoft),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
