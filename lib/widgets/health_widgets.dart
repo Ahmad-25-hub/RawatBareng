@@ -10,7 +10,7 @@ import 'medication_widgets.dart';
 
 /// Widget yang dipakai di dashboard pasien dan keluarga.
 
-// ---------------- Obat hari ini (jadwal D2, status menunggu D4) ----------------
+// ---------------- Obat hari ini (jadwal D2, status D4) ----------------
 
 class DoseStatusChip extends StatelessWidget {
   const DoseStatusChip(this.status, {super.key});
@@ -22,6 +22,8 @@ class DoseStatusChip extends StatelessWidget {
     return switch (status) {
       DoseStatus.sudah => const StatusChip('Sudah', color: AppColors.green),
       DoseStatus.belum => const StatusChip('Belum', color: AppColors.textSoft),
+      DoseStatus.ditunda => const StatusChip('Ditunda', color: AppColors.orange),
+      DoseStatus.dilewati => const StatusChip('Dilewati', color: AppColors.blue),
       DoseStatus.terlewat => const StatusChip('Terlewat', color: AppColors.red),
     };
   }
@@ -29,9 +31,13 @@ class DoseStatusChip extends StatelessWidget {
 
 /// Daftar dosis obat hari ini.
 class TodayDosesCard extends StatelessWidget {
-  const TodayDosesCard({super.key, required this.doses});
+  const TodayDosesCard({super.key, required this.doses, this.onTapDose});
 
   final List<Dose> doses;
+
+  /// Diisi untuk pasien supaya dosis bisa dicatat dari daftar. Null untuk
+  /// keluarga.
+  final ValueChanged<Dose>? onTapDose;
 
   @override
   Widget build(BuildContext context) {
@@ -44,12 +50,17 @@ class TodayDosesCard extends StatelessWidget {
 
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-      child: Column(
+      child: Material(
+        type: MaterialType.transparency,
+        child: Column(
         children: [
           for (final dose in doses)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
+            InkWell(
+              onTap: onTapDose == null ? null : () => onTapDose!(dose),
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
                 children: [
                   SizedBox(
                     width: 52,
@@ -88,8 +99,10 @@ class TodayDosesCard extends StatelessWidget {
                   DoseStatusChip(dose.status),
                 ],
               ),
+              ),
             ),
         ],
+      ),
       ),
     );
   }

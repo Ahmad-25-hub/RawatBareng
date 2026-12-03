@@ -1,17 +1,18 @@
+import '../models/dose_record.dart';
 import '../models/medication_schedule.dart';
 import '../utils.dart';
 
-// DATA CONTOH untuk tampilan dashboard.
-// Jadwal obat (D2), stok obat (D5), jadwal kontrol (D6), dan catatan
-// kesehatan (D7) sudah memakai data asli dari services/. Yang masih contoh:
-// status minum (menunggu D4), kepatuhan, riwayat 7 hari, dan ringkasan AI.
+export '../models/dose_record.dart' show DoseStatus;
 
-enum DoseStatus { sudah, belum, terlewat }
+// DATA CONTOH untuk tampilan dashboard.
+// Jadwal obat (D2), catat minum, kepatuhan, riwayat 7 hari (D4), stok obat
+// (D5), jadwal kontrol (D6), dan catatan kesehatan (D7) sudah memakai data
+// asli dari services/. Yang masih contoh: ringkasan AI.
 
 /// Satu dosis pada hari ini beserta status minumnya.
 ///
-/// Jam dan obatnya berasal dari jadwal asli (D2). Statusnya masih sementara
-/// sampai fitur catat minum (D4) menyimpannya berdasarkan [doseKey].
+/// Jam dan obatnya berasal dari jadwal asli (D2). Statusnya dari catat minum
+/// (D4) berdasarkan [doseKey].
 class Dose {
   const Dose(this.scheduled, [this.status = DoseStatus.belum]);
 
@@ -27,26 +28,9 @@ class Dose {
   String get doseKey => scheduled.doseKey;
 }
 
-enum DayResult { lengkap, sebagian, terlewat }
+enum DayResult { lengkap, sebagian, terlewat, kosong }
 
 class SampleData {
-  static const adherence = '86%'; // 18 dari 21 dosis
-
-  // Riwayat 7 hari, dari 6 hari lalu sampai hari ini
-  static const weekResults = [
-    DayResult.lengkap,
-    DayResult.lengkap,
-    DayResult.sebagian,
-    DayResult.lengkap,
-    DayResult.terlewat,
-    DayResult.lengkap,
-    DayResult.sebagian,
-  ];
-
-  static List<String> get lastSevenDays => [
-        for (var i = 6; i >= 0; i--) shortDay(DateTime.now().subtract(Duration(days: i))),
-      ];
-
   // Contoh ringkasan mingguan (nanti dibuat oleh AI-3)
   static String weeklySummary(String name) =>
       'Minggu ini $name minum 18 dari 21 dosis (86%). Obat malam beberapa kali '

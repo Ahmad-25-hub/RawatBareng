@@ -5,15 +5,18 @@ import '../../models/app_user.dart';
 import '../../models/health_record.dart';
 import '../../services/account_service.dart';
 import '../../services/control_service.dart';
+import '../../services/dose_log_service.dart';
 import '../../services/health_record_service.dart';
 import '../../services/medication_schedule_service.dart';
 import '../../services/medicine_stock_service.dart';
 import '../../theme.dart';
 import '../../utils.dart';
 import '../../widgets/common.dart';
+import '../../widgets/dose_widgets.dart';
 import '../../widgets/health_widgets.dart';
 import '../../widgets/stock_widgets.dart';
 import '../control/control_page.dart';
+import '../dose/dose_history_page.dart';
 import '../health/health_records_page.dart';
 import '../medication/medication_schedule_page.dart';
 import '../reminder/reminder_page.dart';
@@ -30,23 +33,21 @@ class PatientHomePage extends StatefulWidget {
 }
 
 class _PatientHomePageState extends State<PatientHomePage> {
-  // Jadwal hari ini sudah asli dari D2. Status minum masih disimpan sementara
-  // di layar ini (hilang saat aplikasi ditutup) sampai fitur catat minum (D4)
-  // selesai. Kuncinya doseKey, sama dengan kunci pengingat D3.
-  final _statuses = <String, DoseStatus>{};
-
+  // Jadwal dari D2, status minum dari catatan D4.
   List<Dose> _todayDoses(String patientId) => [
     for (final scheduled in medicationSchedules.dosesOn(patientId, DateTime.now()))
-      Dose(scheduled, _statuses[scheduled.doseKey] ?? DoseStatus.belum),
+      Dose(scheduled, doseLogs.statusOf(scheduled.doseKey)),
   ];
 
-  void markTaken(Dose dose) {
-    setState(() => _statuses[dose.doseKey] = DoseStatus.sudah);
-    showMessage(context, 'Tercatat. Terima kasih sudah minum obat 💜');
-  }
-
-  void postpone() {
-    showMessage(context, 'Baik, nanti diingatkan lagi 30 menit lagi');
+  /// Dosis yang masih perlu dijawab, urut dari waktu yang paling dekat.
+  Dose? _nextDose(List<Dose> doses) {
+    DateTime dueAt(Dose dose) =>
+        doseLogs.recordFor(dose.doseKey)?.postponedUntil ?? dose.scheduled.time;
+    final open = doses
+        .where((d) => d.status == DoseStatus.belum || d.status == DoseStatus.ditunda)
+        .toList()
+      ..sort((a, b) => dueAt(a).compareTo(dueAt(b)));
+    return open.firstOrNull;
   }
 
   @override
@@ -56,10 +57,10 @@ class _PatientHomePageState extends State<PatientHomePage> {
     // Dibangun ulang setiap jadwal obat, jadwal kontrol, catatan kesehatan,
     // atau stok berubah.
     return ListenableBuilder(
-      listenable: Listenable.merge([medicationSchedules, controls, healthRecords, medicineStocks]),
+      listenable: Listenable.merge([medicationSchedules, doseLogs, controls, healthRecords, medicineStocks]),
       builder: (context, _) {
         final doses = _todayDoses(user.id);
-        final nextDose = doses.where((d) => d.status == DoseStatus.belum).firstOrNull;
+        final nextDose = _nextDose(doses);
         final taken = doses.where((d) => d.status == DoseStatus.sudah).length;
         final nextControl = controls.nextOf(user.id);
         final stockSummaries = medicineStocks.summariesOf(user.id);
@@ -81,8 +82,14 @@ class _PatientHomePageState extends State<PatientHomePage> {
                 _NextDoseCard(
                   dose: nextDose,
                   hasDoses: doses.isNotEmpty,
-                  onTaken: () => markTaken(nextDose!),
-                  onPostpone: postpone,
+                  allTaken: taken == doses.length,
+                  onTaken: () => takeDose(context, nextDose!.scheduled),
+                  onPostpone: nextDose != null && doseLogs.canPostpone(nextDose.scheduled)
+                      ? () => postponeDose(context, nextDose.scheduled)
+                      : null,
+                  onSkip: nextDose != null && doseLogs.isDue(nextDose.scheduled)
+                      ? () => skipDose(context, nextDose.scheduled)
+                      : null,
                   onOpenSchedule: () => openMedicationSchedule(context, user),
                 ),
                 if (doses.isNotEmpty) ...[
@@ -111,7 +118,10 @@ class _PatientHomePageState extends State<PatientHomePage> {
                   action: 'Atur jadwal',
                   onAction: () => openMedicationSchedule(context, user),
                 ),
-                TodayDosesCard(doses: doses),
+                TodayDosesCard(
+                  doses: doses,
+                  onTapDose: (dose) => showDoseSheet(context, dose.scheduled),
+                ),
                 SectionTitle(
                   'Kesehatan terakhir',
                   action: 'Catat',
@@ -152,8 +162,10 @@ class _NextDoseCard extends StatelessWidget {
   const _NextDoseCard({
     required this.dose,
     required this.hasDoses,
+    required this.allTaken,
     required this.onTaken,
     required this.onPostpone,
+    required this.onSkip,
     required this.onOpenSchedule,
   });
 
@@ -161,8 +173,12 @@ class _NextDoseCard extends StatelessWidget {
 
   /// False jika hari ini tidak ada jadwal obat sama sekali.
   final bool hasDoses;
+
+  /// True jika semua dosis hari ini tercatat diminum.
+  final bool allTaken;
   final VoidCallback onTaken;
-  final VoidCallback onPostpone;
+  final VoidCallback? onPostpone;
+  final VoidCallback? onSkip;
   final VoidCallback onOpenSchedule;
 
   @override
@@ -196,14 +212,20 @@ class _NextDoseCard extends StatelessWidget {
             child: !hasDoses
                 ? _NoScheduleContent(onOpenSchedule: onOpenSchedule)
                 : dose == null
-                ? const Row(
+                ? Row(
                     children: [
-                      Icon(Icons.celebration_rounded, color: Colors.white, size: 40),
-                      SizedBox(width: 16),
+                      Icon(
+                        allTaken ? Icons.celebration_rounded : Icons.fact_check_rounded,
+                        color: Colors.white,
+                        size: 40,
+                      ),
+                      const SizedBox(width: 16),
                       Expanded(
                         child: Text(
-                          'Semua obat hari ini sudah diminum. Hebat!',
-                          style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700),
+                          allTaken
+                              ? 'Semua obat hari ini sudah diminum. Hebat!'
+                              : 'Semua jadwal hari ini sudah tercatat. Ada dosis yang tidak diminum.',
+                          style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700),
                         ),
                       ),
                     ],
@@ -222,9 +244,13 @@ class _NextDoseCard extends StatelessWidget {
                             child: const Icon(Icons.alarm_rounded, color: Colors.white, size: 20),
                           ),
                           const SizedBox(width: 10),
-                          Text(
-                            'Obat berikutnya · ${dose.time}',
-                            style: const TextStyle(color: white70, fontSize: 15, fontWeight: FontWeight.w600),
+                          Expanded(
+                            child: Text(
+                              dose.status == DoseStatus.ditunda
+                                  ? 'Ditunda · jadwal ${dose.time}'
+                                  : 'Obat berikutnya · ${dose.time}',
+                              style: const TextStyle(color: white70, fontSize: 15, fontWeight: FontWeight.w600),
+                            ),
                           ),
                         ],
                       ),
@@ -239,36 +265,11 @@ class _NextDoseCard extends StatelessWidget {
                         style: const TextStyle(color: white70, fontSize: 16),
                       ),
                       const SizedBox(height: 20),
-                      Row(
-                        children: [
-                          Expanded(
-                            flex: 3,
-                            child: FilledButton.icon(
-                              onPressed: onTaken,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: AppColors.primary,
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                              ),
-                              icon: const Icon(Icons.check_rounded),
-                              label: const Text('Sudah minum'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            flex: 2,
-                            child: OutlinedButton(
-                              onPressed: onPostpone,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                backgroundColor: Colors.white.withValues(alpha: 0.12),
-                                side: const BorderSide(color: Colors.white54, width: 1.5),
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                              ),
-                              child: const Text('Tunda'),
-                            ),
-                          ),
-                        ],
+                      DoseActionButtons(
+                        onDark: true,
+                        onTaken: onTaken,
+                        onPostpone: onPostpone,
+                        onSkip: onSkip,
                       ),
                     ],
                   ),
@@ -386,6 +387,7 @@ class _MenuGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = [
       (Icons.medication_rounded, 'Jadwal Obat', AppColors.red, () => openMedicationSchedule(context, patient)),
+      (Icons.fact_check_rounded, 'Riwayat Minum', AppColors.green, () => openDoseHistory(context, patient)),
       (Icons.inventory_2_rounded, 'Stok Obat', AppColors.orange, () => openMedicineStock(context, patient)),
       (Icons.alarm_rounded, 'Pengingat', AppColors.blue, () => openReminderPage(context, patient)),
       (Icons.monitor_heart_rounded, 'Kesehatan', AppColors.blue, () => openHealthRecords(context, patient)),

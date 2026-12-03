@@ -6,6 +6,7 @@ import '../../models/family_link.dart';
 import '../../models/health_record.dart';
 import '../../services/account_service.dart';
 import '../../services/control_service.dart';
+import '../../services/dose_log_service.dart';
 import '../../services/health_record_service.dart';
 import '../../services/medication_schedule_service.dart';
 import '../../services/medicine_stock_service.dart';
@@ -15,6 +16,7 @@ import '../../widgets/common.dart';
 import '../../widgets/health_widgets.dart';
 import '../../widgets/stock_widgets.dart';
 import '../control/control_page.dart';
+import '../dose/dose_history_page.dart';
 import '../health/health_records_page.dart';
 import '../medication/medication_schedule_page.dart';
 import '../stock/medicine_stock_page.dart';
@@ -34,7 +36,7 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([accounts, medicationSchedules, controls, healthRecords, medicineStocks]),
+      listenable: Listenable.merge([accounts, medicationSchedules, doseLogs, controls, healthRecords, medicineStocks]),
       builder: (context, _) {
         final me = accounts.currentUser!;
         final patients = accounts.linkedUsers(LinkStatus.disetujui);
@@ -84,15 +86,19 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
                     action: 'Jadwal obat',
                     onAction: () => openMedicationSchedule(context, patient, readOnly: true),
                   ),
-                  // Jadwal dari D2. Status sudah/terlewat menunggu fitur D4.
+                  // Jadwal dari D2, status minum dari catatan D4.
                   TodayDosesCard(
                     doses: [
                       for (final scheduled in medicationSchedules.dosesOn(patient.id, DateTime.now()))
-                        Dose(scheduled),
+                        Dose(scheduled, doseLogs.statusOf(scheduled.doseKey)),
                     ],
                   ),
-                  const SectionTitle('Riwayat 7 hari'),
-                  const _WeekHistoryCard(),
+                  SectionTitle(
+                    'Riwayat 7 hari',
+                    action: 'Lihat semua',
+                    onAction: () => openDoseHistory(context, patient),
+                  ),
+                  _WeekHistoryCard(patientId: patient.id),
                   SectionTitle(
                     'Catatan kesehatan',
                     action: 'Lihat semua',
@@ -322,7 +328,7 @@ class _PatientHeroCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: _Stat(Icons.check_circle_rounded, AppColors.green, SampleData.adherence, 'Kepatuhan'),
+                      child: _Stat(Icons.check_circle_rounded, AppColors.green, doseLogs.adherenceOf(patient.id).percentLabel, 'Kepatuhan'),
                     ),
                     Expanded(
                       child: _Stat(Icons.medication_rounded, AppColors.primary, lowestStockText, 'Stok terendah'),
@@ -492,29 +498,43 @@ void showAiSummary(BuildContext context, AppUser patient) {
 
 /// Tujuh lingkaran berwarna untuk riwayat minum obat seminggu.
 class _WeekHistoryCard extends StatelessWidget {
-  const _WeekHistoryCard();
+  const _WeekHistoryCard({required this.patientId});
+
+  final String patientId;
+
+  DayResult _resultOn(DateTime date) {
+    final summary = doseLogs.summaryOn(patientId, date);
+    if (summary.total == 0) return DayResult.kosong;
+    if (summary.taken == summary.total) return DayResult.lengkap;
+    if (summary.taken == 0) return DayResult.terlewat;
+    return DayResult.sebagian;
+  }
 
   @override
   Widget build(BuildContext context) {
-    final days = SampleData.lastSevenDays;
+    final today = DateTime.now();
+    final days = [
+      for (var i = 6; i >= 0; i--) DateTime(today.year, today.month, today.day - i),
+    ];
     return AppCard(
       child: Column(
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              for (var i = 0; i < 7; i++) _DayDot(day: days[i], result: SampleData.weekResults[i]),
+              for (final day in days) _DayDot(day: shortDay(day), result: _resultOn(day)),
             ],
           ),
           const SizedBox(height: 18),
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          const Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 16,
+            runSpacing: 6,
             children: [
               _Legend(AppColors.green, 'Lengkap'),
-              SizedBox(width: 16),
               _Legend(AppColors.orange, 'Sebagian'),
-              SizedBox(width: 16),
-              _Legend(AppColors.red, 'Terlewat'),
+              _Legend(AppColors.red, 'Tidak diminum'),
+              _Legend(AppColors.textSoft, 'Belum ada data'),
             ],
           ),
         ],
@@ -535,6 +555,7 @@ class _DayDot extends StatelessWidget {
       DayResult.lengkap => (AppColors.green, Icons.check_rounded),
       DayResult.sebagian => (AppColors.orange, Icons.remove_rounded),
       DayResult.terlewat => (AppColors.red, Icons.close_rounded),
+      DayResult.kosong => (AppColors.textSoft, Icons.horizontal_rule_rounded),
     };
     return Column(
       children: [
@@ -560,6 +581,7 @@ class _Legend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 6),
