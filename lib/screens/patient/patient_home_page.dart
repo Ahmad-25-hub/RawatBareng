@@ -6,12 +6,16 @@ import '../../models/health_record.dart';
 import '../../services/account_service.dart';
 import '../../services/control_service.dart';
 import '../../services/health_record_service.dart';
+import '../../services/medicine_stock_service.dart';
 import '../../theme.dart';
 import '../../utils.dart';
 import '../../widgets/common.dart';
 import '../../widgets/health_widgets.dart';
+import '../../widgets/stock_widgets.dart';
 import '../control/control_page.dart';
 import '../health/health_records_page.dart';
+import '../reminder/reminder_page.dart';
+import '../stock/medicine_stock_page.dart';
 
 /// Dashboard pasien. Huruf dan tombol dibuat besar agar nyaman untuk lansia.
 class PatientHomePage extends StatefulWidget {
@@ -43,11 +47,12 @@ class _PatientHomePageState extends State<PatientHomePage> {
     final user = accounts.currentUser!;
     final taken = doses.where((d) => d.status == DoseStatus.sudah).length;
 
-    // Dibangun ulang setiap jadwal kontrol atau catatan kesehatan berubah.
+    // Dibangun ulang setiap jadwal kontrol, catatan kesehatan, atau stok berubah.
     return ListenableBuilder(
-      listenable: Listenable.merge([controls, healthRecords]),
+      listenable: Listenable.merge([controls, healthRecords, medicineStocks]),
       builder: (context, _) {
         final nextControl = controls.nextOf(user.id);
+        final stockSummaries = medicineStocks.summariesOf(user.id);
 
         return PageBackground(
           child: SafeArea(
@@ -66,6 +71,13 @@ class _PatientHomePageState extends State<PatientHomePage> {
                 _NextDoseCard(dose: nextDose, onTaken: markTaken, onPostpone: postpone),
                 const SizedBox(height: 16),
                 _ProgressCard(taken: taken, total: doses.length),
+                if (hasStockWarning(stockSummaries)) ...[
+                  const SizedBox(height: 16),
+                  StockAlertBanner(
+                    summaries: stockSummaries,
+                    onTap: () => openMedicineStock(context, user),
+                  ),
+                ],
                 if (nextControl != null && nextControl.needsReferralReminder) ...[
                   const SizedBox(height: 16),
                   ControlReminderBanner(
@@ -297,7 +309,8 @@ class _MenuGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = [
       (Icons.medication_rounded, 'Jadwal Obat', AppColors.red, () => showSoon(context, 'Jadwal obat')),
-      (Icons.inventory_2_rounded, 'Stok Obat', AppColors.orange, () => showSoon(context, 'Stok obat')),
+      (Icons.inventory_2_rounded, 'Stok Obat', AppColors.orange, () => openMedicineStock(context, patient)),
+      (Icons.alarm_rounded, 'Pengingat', AppColors.blue, () => openReminderPage(context, patient)),
       (Icons.monitor_heart_rounded, 'Kesehatan', AppColors.blue, () => openHealthRecords(context, patient)),
       (Icons.event_available_rounded, 'Kontrol', AppColors.green, () => openControlPage(context, patient)),
       (Icons.people_alt_rounded, 'Keluarga', AppColors.primary, onOpenFamily),

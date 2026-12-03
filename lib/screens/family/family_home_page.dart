@@ -7,12 +7,15 @@ import '../../models/health_record.dart';
 import '../../services/account_service.dart';
 import '../../services/control_service.dart';
 import '../../services/health_record_service.dart';
+import '../../services/medicine_stock_service.dart';
 import '../../theme.dart';
 import '../../utils.dart';
 import '../../widgets/common.dart';
 import '../../widgets/health_widgets.dart';
+import '../../widgets/stock_widgets.dart';
 import '../control/control_page.dart';
 import '../health/health_records_page.dart';
+import '../stock/medicine_stock_page.dart';
 import 'link_patient_screen.dart';
 
 /// Dashboard keluarga: memantau kondisi pasien yang sudah tertaut.
@@ -29,7 +32,7 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([accounts, controls, healthRecords]),
+      listenable: Listenable.merge([accounts, controls, healthRecords, medicineStocks]),
       builder: (context, _) {
         final me = accounts.currentUser!;
         final patients = accounts.linkedUsers(LinkStatus.disetujui);
@@ -90,8 +93,12 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
                     const SizedBox(height: 12),
                     _ComplaintCard(record: lastComplaint),
                   ],
-                  const SectionTitle('Stok obat'),
-                  const _StockCard(),
+                  SectionTitle(
+                    'Stok obat',
+                    action: 'Lihat semua',
+                    onAction: () => openMedicineStock(context, patient, readOnly: true),
+                  ),
+                  FamilyStockCard(summaries: medicineStocks.summariesOf(patient.id)),
                   const SectionTitle('Kontrol berikutnya'),
                   ControlCard(
                     visit: nextControl,
@@ -216,6 +223,16 @@ class _PatientHeroCard extends StatelessWidget {
     final tensi = healthRecords.latestOf(patient.id, RecordType.tensi);
     final sugar = healthRecords.latestOf(patient.id, RecordType.gulaDarah);
 
+    // Angka "stok terendah" dihitung dari data D5, bukan angka contoh.
+    int? lowestStockDays;
+    for (final summary in medicineStocks.summariesOf(patient.id)) {
+      final days = summary.daysRemaining;
+      if (days != null && (lowestStockDays == null || days < lowestStockDays)) {
+        lowestStockDays = days;
+      }
+    }
+    final lowestStockText = lowestStockDays == null ? '-' : '$lowestStockDays hari';
+
     return AppCard(
       padding: const EdgeInsets.all(14),
       child: Row(
@@ -290,13 +307,13 @@ class _PatientHeroCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 18),
-                const Row(
+                Row(
                   children: [
                     Expanded(
                       child: _Stat(Icons.check_circle_rounded, AppColors.green, SampleData.adherence, 'Kepatuhan'),
                     ),
                     Expanded(
-                      child: _Stat(Icons.medication_rounded, AppColors.primary, '4 hari', 'Stok terendah'),
+                      child: _Stat(Icons.medication_rounded, AppColors.primary, lowestStockText, 'Stok terendah'),
                     ),
                   ],
                 ),
@@ -570,80 +587,6 @@ class _ComplaintCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// Sisa stok tiap obat dan perkiraan kapan habis.
-class _StockCard extends StatelessWidget {
-  const _StockCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return AppCard(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-      child: Column(
-        children: [
-          for (final medicine in SampleData.medicines)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              child: _StockRow(medicine: medicine),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _StockRow extends StatelessWidget {
-  const _StockRow({required this.medicine});
-
-  final Medicine medicine;
-
-  @override
-  Widget build(BuildContext context) {
-    final low = medicine.daysLeft <= 7;
-    final color = low ? AppColors.orange : AppColors.green;
-
-    return Row(
-      children: [
-        SoftIcon(Icons.medication_rounded, color: medicine.color, size: 44),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${medicine.name} ${medicine.strength}',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                    ),
-                  ),
-                  Text(
-                    '${medicine.daysLeft} hari lagi',
-                    style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 13),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              LinearProgressIndicator(
-                value: (medicine.daysLeft / 30).clamp(0.0, 1.0),
-                minHeight: 8,
-                color: color,
-                backgroundColor: color.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                low ? 'Sisa ${medicine.stock} tablet · segera tebus obat' : 'Sisa ${medicine.stock} tablet',
-                style: const TextStyle(fontSize: 12.5, color: AppColors.textSoft),
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

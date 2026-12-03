@@ -19,6 +19,16 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// Workaround Windows: pub cache berada di drive C:, sedangkan project di drive D:.
+// Kotlin incremental compilation menyimpan path relatif terhadap folder android/,
+// sehingga plugin dari pub cache gagal dikompilasi ("different roots").
+// Matikan incremental hanya untuk subproject plugin; modul :app tetap incremental.
+subprojects {
+    if (!projectDir.canonicalPath.startsWith(rootDir.canonicalPath)) {
+        extra["kotlin.incremental"] = "false"
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }

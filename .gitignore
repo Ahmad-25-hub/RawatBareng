@@ -44,5 +44,8 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Cache Kotlin/Gradle saat build Android
+/android/.kotlin/
+
 # Widget Preview related
 .widget_preview/
