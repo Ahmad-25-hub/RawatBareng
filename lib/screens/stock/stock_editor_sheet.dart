@@ -312,7 +312,9 @@ class _StockEditorSheetState extends State<StockEditorSheet> {
                     children: [
                       for (final amount in const [1, 10, 30])
                         ActionChip(
-                          label: Text('+$amount'),
+                          // Saat mengubah, chip mengisi jumlah total (bukan
+                          // menambah), jadi labelnya tanpa tanda "+".
+                          label: Text(widget.isEdit ? '$amount' : '+$amount'),
                           onPressed: () {
                             final current =
                                 int.tryParse(_amountController.text) ?? 0;

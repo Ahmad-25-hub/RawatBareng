@@ -30,12 +30,42 @@ class MedicationTime implements Comparable<MedicationTime> {
       MedicationTime(json['hour'] as int, json['minute'] as int);
 }
 
+/// Aturan minum obat terhadap waktu makan (fitur D2).
+///
+/// Yang disimpan di [MedicationSchedule.instruction] adalah teks [instruction]
+/// supaya notifikasi D3 bisa langsung membacakannya.
+enum MealTiming {
+  sebelumMakan('Sebelum makan', 'Sebelum makan'),
+  saatMakan('Saat makan', 'Saat makan'),
+  sesudahMakan('Sesudah makan', 'Sesudah makan'),
+  bebas('Kapan saja', '');
+
+  const MealTiming(this.label, this.instruction);
+
+  /// Teks pada pilihan di formulir.
+  final String label;
+
+  /// Teks yang disimpan di jadwal. Kosong berarti tidak terikat waktu makan.
+  final String instruction;
+
+  /// Menebak pilihan dari teks anjuran yang sudah tersimpan.
+  static MealTiming fromInstruction(String text) {
+    final value = text.toLowerCase();
+    if (value.contains('sebelum')) return MealTiming.sebelumMakan;
+    if (value.contains('sesudah') || value.contains('setelah')) {
+      return MealTiming.sesudahMakan;
+    }
+    if (value.contains('saat') || value.contains('bersama')) {
+      return MealTiming.saatMakan;
+    }
+    return MealTiming.bebas;
+  }
+}
+
 /// Satu jadwal obat (data milik fitur D2).
 ///
-/// D3 dan D5 tidak membuat sistem jadwal sendiri. Selama D2 belum tersedia,
-/// data ini diisi oleh adapter sederhana di
-/// `services/medication_schedule_source.dart`. Saat D2 sudah jadi, cukup
-/// buat implementasi [MedicationScheduleSource] yang membaca data D2.
+/// Disimpan dan dikelola oleh `MedicationScheduleService`. D3 dan D5 hanya
+/// membacanya lewat [MedicationScheduleSource].
 class MedicationSchedule {
   const MedicationSchedule({
     required this.id,
@@ -49,6 +79,7 @@ class MedicationSchedule {
     this.doseAmount = 1,
     this.doseUnit = 'tablet',
     this.instruction = '',
+    this.note = '',
   });
 
   /// ID jadwal dari D2.
@@ -82,6 +113,40 @@ class MedicationSchedule {
 
   /// Anjuran minum, contoh: "Sesudah makan".
   final String instruction;
+
+  /// Catatan tambahan dari pasien, contoh: "Diminum sebelum sarapan".
+  final String note;
+
+  /// Pilihan aturan makan yang sesuai dengan [instruction].
+  MealTiming get mealTiming => MealTiming.fromInstruction(instruction);
+
+  /// Contoh: "Sesudah makan", atau "Kapan saja" jika tidak ada anjuran.
+  String get instructionLabel =>
+      instruction.trim().isEmpty ? MealTiming.bebas.label : instruction;
+
+  /// Contoh: "Amlodipin 5 mg".
+  String get displayName =>
+      strength.trim().isEmpty ? medicineName : '$medicineName $strength';
+
+  /// Contoh: "1 tablet".
+  String get doseLabel => '$doseAmount $doseUnit';
+
+  /// Contoh: "2x sehari".
+  String get frequencyLabel => '${uniqueTimes.length}x sehari';
+
+  /// Contoh: "07.00 · 19.00".
+  String get timesLabel => uniqueTimes.map((time) => time.label).join(' · ');
+
+  /// Jadwal belum dimulai pada [date].
+  bool notStartedOn(DateTime date) =>
+      dateOnly(date).isBefore(dateOnly(startDate));
+
+  /// Jadwal sudah selesai pada [date] (tanggal selesai sudah lewat).
+  bool endedBefore(DateTime date) => dateOnly(date).isAfter(dateOnly(endDate));
+
+  /// Lama konsumsi dalam hari, termasuk tanggal mulai dan selesai.
+  int get durationDays =>
+      dateOnly(endDate).difference(dateOnly(startDate)).inDays + 1;
 
   /// Jam unik dan sudah diurutkan, supaya jam ganda tidak membuat notifikasi
   /// dobel.
@@ -152,7 +217,35 @@ class MedicationSchedule {
     'startDate': startDate.toIso8601String(),
     'endDate': endDate.toIso8601String(),
     'instruction': instruction,
+    'note': note,
   };
+
+  MedicationSchedule copyWith({
+    String? id,
+    String? medicineId,
+    String? medicineName,
+    String? strength,
+    int? doseAmount,
+    String? doseUnit,
+    List<MedicationTime>? times,
+    DateTime? startDate,
+    DateTime? endDate,
+    String? instruction,
+    String? note,
+  }) => MedicationSchedule(
+    id: id ?? this.id,
+    patientId: patientId,
+    medicineId: medicineId ?? this.medicineId,
+    medicineName: medicineName ?? this.medicineName,
+    strength: strength ?? this.strength,
+    doseAmount: doseAmount ?? this.doseAmount,
+    doseUnit: doseUnit ?? this.doseUnit,
+    times: times ?? this.times,
+    startDate: startDate ?? this.startDate,
+    endDate: endDate ?? this.endDate,
+    instruction: instruction ?? this.instruction,
+    note: note ?? this.note,
+  );
 
   factory MedicationSchedule.fromJson(Map<String, dynamic> json) =>
       MedicationSchedule(
@@ -170,5 +263,22 @@ class MedicationSchedule {
         startDate: DateTime.parse(json['startDate'] as String),
         endDate: DateTime.parse(json['endDate'] as String),
         instruction: json['instruction'] as String? ?? '',
+        note: json['note'] as String? ?? '',
       );
+}
+
+/// Satu kali minum obat pada jam tertentu, diturunkan dari jadwal D2.
+///
+/// Dipakai untuk daftar "Jadwal hari ini". [doseKey] sama persis dengan kunci
+/// yang dipakai D3, jadi D4 bisa memakainya untuk mencatat minum, membatalkan
+/// pengingat, dan mengurangi stok.
+class ScheduledDose {
+  const ScheduledDose({required this.schedule, required this.time});
+
+  final MedicationSchedule schedule;
+
+  /// Tanggal dan jam minum.
+  final DateTime time;
+
+  String get doseKey => schedule.doseKeyFor(time);
 }

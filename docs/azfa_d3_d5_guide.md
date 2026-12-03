@@ -65,7 +65,7 @@ Fitur yang sudah tersedia:
 | `lib/models/medication_schedule.dart` | Model jadwal obat dari D2 + jam minum + pembuatan kunci dosis. |
 | `lib/models/medication_reminder.dart` | Model notifikasi terjadwal, jenis pengingat, dan event dosis belum dijawab. |
 | `lib/models/medicine_stock.dart` | Model stok obat, status stok, dan ringkasan stok untuk UI. |
-| `lib/services/medication_schedule_source.dart` | Kontrak sumber jadwal D2 + adapter sementara berisi data demo. |
+| `lib/services/medication_schedule_source.dart` | Kontrak sumber jadwal D2. (Adapter demo sementara sudah diganti service D2, lihat `docs/muh_d2_guide.md`.) |
 | `lib/services/reminder_notification_gateway.dart` | Interface + implementasi nyata plugin notifikasi. |
 | `lib/services/medication_reminder_service.dart` | Service D3: jadwalkan, batalkan, tunda, susun ulang. |
 | `lib/services/medicine_stock_service.dart` | Service D5: simpan stok, kurangi stok, hitung perkiraan habis. |
@@ -207,9 +207,12 @@ abstract class MedicationScheduleSource {
 }
 ```
 
-Selama D2 belum selesai, `LocalMedicationScheduleAdapter` mengisi data contoh
-dan menyimpannya di key `medication_schedule_adapter_v1`. Key ini sengaja diberi
-nama berbeda agar tidak bentrok dengan penyimpanan D2 nanti.
+> **Pembaruan (D2 sudah selesai):** implementasinya sekarang
+> `MedicationScheduleService` di `lib/services/medication_schedule_service.dart`
+> (global `medicationSchedules`). Adapter sementara
+> `LocalMedicationScheduleAdapter` sudah dihapus; isi key lama
+> `medication_schedule_adapter_v1` dipindahkan otomatis ke key D2
+> `medication_schedules_v1` saat aplikasi pertama kali dibuka.
 
 ---
 
@@ -462,6 +465,11 @@ D3 membutuhkan:
 - daftar jam minum;
 - `startDate` dan `endDate`.
 
+> **Pembaruan:** D2 sudah terhubung langsung. `main.dart`
+> (`connectMedicationFeatures()`) mendengarkan `medicationSchedules`; setiap
+> jadwal berubah, `medicineStocks.refresh()` dan `medicationReminders.syncAll()`
+> dipanggil otomatis. Dua cara di bawah ini tidak perlu dipakai lagi.
+
 **Cara tercepat (direkomendasikan untuk proyek ini):** setelah D2 menyimpan
 perubahan, teruskan salinan jadwal ke adapter, lalu susun ulang pengingat.
 
@@ -583,9 +591,8 @@ Aturan penting:
 
 ## 12. Keterbatasan Implementasi Saat Ini
 
-1. **D2 belum tersedia.** Jadwal masih berasal dari adapter demo
-   `LocalMedicationScheduleAdapter`. Data contoh Amlodipin, Metformin, dan
-   Glimepirid akan hilang jika key adapter dihapus.
+1. ~~**D2 belum tersedia.**~~ Sudah selesai: jadwal berasal dari
+   `MedicationScheduleService` (lihat `docs/muh_d2_guide.md`).
 2. **D4 belum tersedia.** Tombol "Sudah minum" di dashboard masih memakai data
    contoh. Pengurangan stok dan pembatalan pengingat belum dipanggil dari UI
    sampai D4 terintegrasi. Service dan kontraknya sudah siap.

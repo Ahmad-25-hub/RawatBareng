@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/medication_schedule.dart';
 import '../models/medicine_stock.dart';
 import '../utils.dart';
+import 'medication_schedule_service.dart';
 import 'medication_schedule_source.dart';
 
 /// Status hasil pengurangan stok setelah dosis dikonfirmasi diminum.
@@ -150,6 +151,39 @@ class MedicineStockService extends ChangeNotifier {
     _stocks.add(stock);
     await _saveAndNotify();
     return stock;
+  }
+
+  /// Menyamakan nama, kekuatan, dan satuan stok dengan jadwal obat (D2).
+  ///
+  /// Dipanggil setelah jadwal diubah. Jumlah stok tidak berubah. Mengembalikan
+  /// false jika stok belum ada atau datanya sudah sama.
+  Future<bool> updateMedicineInfo({
+    required String patientId,
+    required String medicineId,
+    required String medicineName,
+    required String strength,
+    required String unit,
+  }) async {
+    final existing = stockOf(patientId, medicineId);
+    if (existing == null) return false;
+    if (existing.medicineName == medicineName &&
+        existing.strength == strength &&
+        existing.unit == unit) {
+      return false;
+    }
+
+    _stocks.removeWhere(
+      (item) => item.patientId == patientId && item.medicineId == medicineId,
+    );
+    _stocks.add(
+      existing.copyWith(
+        medicineName: medicineName,
+        strength: strength,
+        unit: unit,
+      ),
+    );
+    await _saveAndNotify();
+    return true;
   }
 
   /// Mengubah jumlah stok menjadi [quantity] (bukan menambah).

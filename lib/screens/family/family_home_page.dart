@@ -7,6 +7,7 @@ import '../../models/health_record.dart';
 import '../../services/account_service.dart';
 import '../../services/control_service.dart';
 import '../../services/health_record_service.dart';
+import '../../services/medication_schedule_service.dart';
 import '../../services/medicine_stock_service.dart';
 import '../../theme.dart';
 import '../../utils.dart';
@@ -15,6 +16,7 @@ import '../../widgets/health_widgets.dart';
 import '../../widgets/stock_widgets.dart';
 import '../control/control_page.dart';
 import '../health/health_records_page.dart';
+import '../medication/medication_schedule_page.dart';
 import '../stock/medicine_stock_page.dart';
 import 'link_patient_screen.dart';
 
@@ -32,7 +34,7 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([accounts, controls, healthRecords, medicineStocks]),
+      listenable: Listenable.merge([accounts, medicationSchedules, controls, healthRecords, medicineStocks]),
       builder: (context, _) {
         final me = accounts.currentUser!;
         final patients = accounts.linkedUsers(LinkStatus.disetujui);
@@ -77,8 +79,18 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
                       onTap: () => openControlPage(context, patient, readOnly: true),
                     ),
                   ],
-                  const SectionTitle('Obat hari ini'),
-                  TodayDosesCard(doses: SampleData.todayDoses()),
+                  SectionTitle(
+                    'Obat hari ini',
+                    action: 'Jadwal obat',
+                    onAction: () => openMedicationSchedule(context, patient, readOnly: true),
+                  ),
+                  // Jadwal dari D2. Status sudah/terlewat menunggu fitur D4.
+                  TodayDosesCard(
+                    doses: [
+                      for (final scheduled in medicationSchedules.dosesOn(patient.id, DateTime.now()))
+                        Dose(scheduled),
+                    ],
+                  ),
                   const SectionTitle('Riwayat 7 hari'),
                   const _WeekHistoryCard(),
                   SectionTitle(

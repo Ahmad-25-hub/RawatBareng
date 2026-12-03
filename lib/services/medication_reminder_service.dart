@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/medication_reminder.dart';
 import '../models/medication_schedule.dart';
+import 'medication_schedule_service.dart';
 import 'medication_schedule_source.dart';
 import 'reminder_notification_gateway.dart';
 
@@ -53,8 +54,10 @@ class MedicationReminderService extends ChangeNotifier {
   static const _unansweredKey = 'medication_reminder_unanswered_v1';
   static const _unansweredEventsKey =
       'medication_reminder_unanswered_events_v1';
+  static const _handledKey = 'medication_reminder_handled_v1';
   static const _firstNotificationId = 42000;
   static const _maxRememberedUnanswered = 200;
+  static const _maxRememberedHandled = 500;
 
   final MedicationScheduleSource _scheduleSource;
   final ReminderNotificationGateway _gateway;
@@ -74,11 +77,17 @@ class MedicationReminderService extends ChangeNotifier {
   List<ScheduledReminder> _pending = [];
   List<String> _unansweredKeys = [];
   List<UnansweredDose> _unansweredEvents = [];
+
+  /// Dosis yang sudah ditangani D4 (diminum/dilewati). Disimpan supaya
+  /// [syncAll] tidak memasang lagi pengingatnya saat aplikasi dibuka ulang
+  /// atau jadwal D2 berubah.
+  List<String> _handledDoseKeys = [];
   int _nextNotificationId = _firstNotificationId;
   bool _initialized = false;
   bool _ready = false;
   bool? _permissionGranted;
   bool _syncing = false;
+  bool _resyncRequested = false;
 
   final _unansweredController = StreamController<UnansweredDose>.broadcast();
 
@@ -153,6 +162,9 @@ class MedicationReminderService extends ChangeNotifier {
   /// Notifikasi lama dibatalkan lebih dulu, lalu dibuat ulang. Cara ini
   /// memastikan perubahan jam atau penghapusan jadwal tidak meninggalkan
   /// notifikasi lama dan tidak membuat notifikasi ganda.
+  ///
+  /// Dosis yang sudah ditangani D4 tidak dijadwalkan lagi, dan pengingat
+  /// yang sedang ditunda tetap dipertahankan.
   Future<ReminderSyncResult> syncAll({DateTime? now}) async {
     if (!_initialized) {
       await init();
@@ -167,18 +179,55 @@ class MedicationReminderService extends ChangeNotifier {
       );
     }
     if (_syncing) {
+      // Jadwal berubah saat penyusunan ulang masih berjalan. Ulangi setelah
+      // selesai supaya perubahan terbaru tidak terlewat.
+      _resyncRequested = true;
       return const ReminderSyncResult(scheduledCount: 0, supported: true);
     }
 
     _syncing = true;
     try {
-      final current = now ?? _clock();
+      ReminderSyncResult result;
+      do {
+        _resyncRequested = false;
+        result = await _rebuildReminders(now ?? _clock());
+      } while (_resyncRequested);
+      return result;
+    } finally {
+      _syncing = false;
+    }
+  }
+
+  Future<ReminderSyncResult> _rebuildReminders(DateTime current) async {
+    try {
+      // Pengingat kedua yang sudah lewat dicatat dulu sebagai "belum dijawab"
+      // sebelum daftar lama dibersihkan.
+      await checkUnanswered(now: current);
+
+      final scheduleIds = {
+        for (final schedule in _scheduleSource.allSchedules) schedule.id,
+      };
+      final keptPostponed = _pending
+          .where(
+            (reminder) =>
+                reminder.kind == ReminderKind.postponed &&
+                reminder.scheduledAt.isAfter(current) &&
+                scheduleIds.contains(reminder.scheduleId) &&
+                !_handledDoseKeys.contains(reminder.doseKey),
+          )
+          .toList();
+      final postponedKeys = {
+        for (final reminder in keptPostponed) reminder.doseKey,
+      };
+
       await _cancelTrackedNotifications();
       _pending = [];
 
-      final drafts = <ScheduledReminder>[];
+      final drafts = <ScheduledReminder>[...keptPostponed];
       for (final schedule in _scheduleSource.allSchedules) {
-        drafts.addAll(_draftsForSchedule(schedule, current));
+        drafts.addAll(
+          _draftsForSchedule(schedule, current, skipDoseKeys: postponedKeys),
+        );
       }
       drafts.sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
 
@@ -214,8 +263,6 @@ class MedicationReminderService extends ChangeNotifier {
         supported: true,
         message: 'Pengingat belum bisa dijadwalkan ulang. Coba lagi nanti.',
       );
-    } finally {
-      _syncing = false;
     }
   }
 
@@ -249,13 +296,24 @@ class MedicationReminderService extends ChangeNotifier {
       return difference <= followUpDelay.inMinutes + 1;
     }).toList();
 
-    return _cancelReminders(matches);
+    _markHandled({
+      ?doseKey,
+      for (final reminder in matches) reminder.doseKey,
+    });
+    return _cancelReminders(matches, alwaysSave: true);
   }
 
   /// Membatalkan satu dosis berdasarkan kunci yang diberikan D4.
-  Future<bool> cancelDoseKey(String doseKey) => _cancelReminders(
-    _pending.where((reminder) => reminder.doseKey == doseKey).toList(),
-  );
+  ///
+  /// Dosis ini dianggap sudah ditangani, jadi tidak dijadwalkan lagi oleh
+  /// [syncAll].
+  Future<bool> cancelDoseKey(String doseKey) {
+    _markHandled({doseKey});
+    return _cancelReminders(
+      _pending.where((reminder) => reminder.doseKey == doseKey).toList(),
+      alwaysSave: true,
+    );
+  }
 
   /// Menunda dosis: pengingat lama dibatalkan lalu dibuat satu pengingat baru
   /// 30 menit dari sekarang.
@@ -407,8 +465,9 @@ class MedicationReminderService extends ChangeNotifier {
   /// Membuat notifikasi utama dan pengingat kedua untuk satu jadwal.
   List<ScheduledReminder> _draftsForSchedule(
     MedicationSchedule schedule,
-    DateTime now,
-  ) {
+    DateTime now, {
+    Set<String> skipDoseKeys = const {},
+  }) {
     final horizonEnd = now.add(Duration(days: horizonDays));
     // Mulai sedikit lebih awal agar pengingat kedua untuk dosis yang baru
     // lewat tetap bisa dijadwalkan.
@@ -421,6 +480,11 @@ class MedicationReminderService extends ChangeNotifier {
     final seen = <String>{};
     for (final occurrence in occurrences) {
       final doseKey = schedule.doseKeyFor(occurrence);
+      // Sudah diminum/dilewati, atau sedang ditunda: jangan diingatkan lagi.
+      if (_handledDoseKeys.contains(doseKey) ||
+          skipDoseKeys.contains(doseKey)) {
+        continue;
+      }
 
       if (occurrence.isAfter(now)) {
         final primary = _draftFor(
@@ -527,8 +591,25 @@ class MedicationReminderService extends ChangeNotifier {
     return schedule.doseKeyFor(normalized);
   }
 
-  Future<bool> _cancelReminders(List<ScheduledReminder> reminders) async {
-    if (reminders.isEmpty) return false;
+  void _markHandled(Set<String> doseKeys) {
+    for (final doseKey in doseKeys) {
+      if (!_handledDoseKeys.contains(doseKey)) _handledDoseKeys.add(doseKey);
+    }
+    if (_handledDoseKeys.length > _maxRememberedHandled) {
+      _handledDoseKeys = _handledDoseKeys.sublist(
+        _handledDoseKeys.length - _maxRememberedHandled,
+      );
+    }
+  }
+
+  Future<bool> _cancelReminders(
+    List<ScheduledReminder> reminders, {
+    bool alwaysSave = false,
+  }) async {
+    if (reminders.isEmpty) {
+      if (alwaysSave && _initialized) await _saveSavedState();
+      return false;
+    }
     for (final reminder in reminders) {
       await _gateway.cancel(reminder.notificationId);
       _pending.removeWhere(
@@ -576,6 +657,18 @@ class MedicationReminderService extends ChangeNotifier {
     }
 
     try {
+      final saved = _prefs.getString(_handledKey);
+      if (saved != null) {
+        _handledDoseKeys = [
+          for (final item in jsonDecode(saved) as List<dynamic>) item as String,
+        ];
+      }
+    } catch (error) {
+      debugPrint('Daftar dosis yang sudah ditangani tidak terbaca: $error');
+      _handledDoseKeys = [];
+    }
+
+    try {
       final saved = _prefs.getString(_unansweredEventsKey);
       if (saved != null) {
         _unansweredEvents = [
@@ -596,6 +689,7 @@ class MedicationReminderService extends ChangeNotifier {
     );
     await _prefs.setInt(_nextIdKey, _nextNotificationId);
     await _prefs.setString(_unansweredKey, jsonEncode(_unansweredKeys));
+    await _prefs.setString(_handledKey, jsonEncode(_handledDoseKeys));
     await _prefs.setString(
       _unansweredEventsKey,
       jsonEncode([for (final event in _unansweredEvents) event.toJson()]),

@@ -1,72 +1,35 @@
-import 'package:flutter/material.dart';
-
-import '../theme.dart';
+import '../models/medication_schedule.dart';
 import '../utils.dart';
 
 // DATA CONTOH untuk tampilan dashboard.
-// Nanti diganti data asli setelah fitur jadwal obat (D2), catat minum (D4),
-// dan stok obat (D5) dibuat. Jadwal kontrol (D6) dan catatan kesehatan (D7)
-// sudah memakai data asli dari services/.
-
-class Medicine {
-  const Medicine({
-    required this.name,
-    required this.strength,
-    required this.rule,
-    required this.stock,
-    required this.perDay,
-    required this.color,
-  });
-
-  final String name;
-  final String strength;
-  final String rule;
-  final int stock;
-  final int perDay;
-  final Color color;
-
-  int get daysLeft => stock ~/ perDay;
-}
+// Jadwal obat (D2), stok obat (D5), jadwal kontrol (D6), dan catatan
+// kesehatan (D7) sudah memakai data asli dari services/. Yang masih contoh:
+// status minum (menunggu D4), kepatuhan, riwayat 7 hari, dan ringkasan AI.
 
 enum DoseStatus { sudah, belum, terlewat }
 
+/// Satu dosis pada hari ini beserta status minumnya.
+///
+/// Jam dan obatnya berasal dari jadwal asli (D2). Statusnya masih sementara
+/// sampai fitur catat minum (D4) menyimpannya berdasarkan [doseKey].
 class Dose {
-  Dose(this.time, this.medicine, this.status);
+  const Dose(this.scheduled, [this.status = DoseStatus.belum]);
 
-  final String time;
-  final Medicine medicine;
-  DoseStatus status;
+  final ScheduledDose scheduled;
+  final DoseStatus status;
+
+  MedicationSchedule get schedule => scheduled.schedule;
+
+  /// Contoh: "07.00"
+  String get time => formatTime(scheduled.time);
+
+  /// Kunci dosis yang sama dengan pengingat D3.
+  String get doseKey => scheduled.doseKey;
 }
 
 enum DayResult { lengkap, sebagian, terlewat }
 
 class SampleData {
-  static const amlodipin = Medicine(
-    name: 'Amlodipin',
-    strength: '5 mg',
-    rule: 'Sesudah makan',
-    stock: 4,
-    perDay: 1,
-    color: AppColors.red,
-  );
-
-  static const metformin = Medicine(
-    name: 'Metformin',
-    strength: '500 mg',
-    rule: 'Sesudah makan',
-    stock: 26,
-    perDay: 2,
-    color: AppColors.blue,
-  );
-
-  static const medicines = [amlodipin, metformin];
-
-  static List<Dose> todayDoses() => [
-        Dose('07.00', amlodipin, DoseStatus.sudah),
-        Dose('07.00', metformin, DoseStatus.sudah),
-        Dose('19.00', metformin, DoseStatus.belum),
-      ];
-
   static const adherence = '86%'; // 18 dari 21 dosis
 
   // Riwayat 7 hari, dari 6 hari lalu sampai hari ini

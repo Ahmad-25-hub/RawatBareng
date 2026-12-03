@@ -11,6 +11,10 @@ const _months = [
 String formatDate(DateTime date) =>
     '${_days[date.weekday - 1]}, ${date.day} ${_months[date.month - 1]} ${date.year}';
 
+/// Contoh: "5 Des 2026"
+String formatShortDate(DateTime date) =>
+    '${date.day} ${_months[date.month - 1].substring(0, 3)} ${date.year}';
+
 /// Contoh: "Sen"
 String shortDay(DateTime date) => _shortDays[date.weekday - 1];
 

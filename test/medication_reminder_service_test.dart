@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rawat_bareng/models/medication_reminder.dart';
 import 'package:rawat_bareng/models/medication_schedule.dart';
@@ -236,5 +238,173 @@ void main() {
       expect(result.supported, isFalse);
       expect(service.pendingReminders, isEmpty);
     });
+
+    test(
+      'dosis yang sudah diminum tidak dijadwalkan ulang saat aplikasi dibuka lagi',
+      () async {
+        final source = InMemoryMedicationScheduleSource([defaultSchedule()]);
+        final gateway = FakeNotificationGateway();
+        MedicationReminderService create() => MedicationReminderService(
+          scheduleSource: source,
+          gateway: gateway,
+          clock: () => DateTime(2026, 5, 1, 6, 50),
+          horizonDays: 1,
+        );
+
+        final service = create();
+        await service.init();
+        expect(service.pendingReminders, hasLength(2));
+
+        // Diminum lebih awal, sebelum jam 07.00.
+        await service.cancelForTakenDose(
+          patientId: 'siti',
+          medicineId: 'med-amlodipin',
+          scheduledAt: DateTime(2026, 5, 1, 7, 0),
+          doseRecordId: 'dose-1',
+        );
+        await service.syncAll();
+        expect(service.pendingReminders, isEmpty);
+
+        // Aplikasi ditutup lalu dibuka lagi.
+        final reopened = create();
+        await reopened.init();
+        expect(reopened.pendingReminders, isEmpty);
+        expect(gateway.scheduled, isEmpty);
+      },
+    );
+
+    test('dosis yang dilewati lewat doseKey tidak dijadwalkan ulang', () async {
+      final source = InMemoryMedicationScheduleSource([defaultSchedule()]);
+      final gateway = FakeNotificationGateway();
+      final service = MedicationReminderService(
+        scheduleSource: source,
+        gateway: gateway,
+        clock: () => now,
+        horizonDays: 1,
+      );
+
+      await service.init();
+      await service.cancelDoseKey(service.pendingReminders.first.doseKey);
+      await service.syncAll();
+
+      expect(service.pendingReminders, isEmpty);
+    });
+
+    test('pengingat yang ditunda tetap ada setelah disusun ulang', () async {
+      final source = InMemoryMedicationScheduleSource([defaultSchedule()]);
+      final gateway = FakeNotificationGateway();
+      final service = MedicationReminderService(
+        scheduleSource: source,
+        gateway: gateway,
+        clock: () => DateTime(2026, 5, 1, 6, 55),
+        horizonDays: 1,
+      );
+
+      await service.init();
+      await service.postponeDose(
+        patientId: 'siti',
+        medicineId: 'med-amlodipin',
+        scheduledAt: DateTime(2026, 5, 1, 7, 0),
+      );
+      await service.syncAll();
+
+      final pending = service.pendingReminders;
+      expect(pending, hasLength(1));
+      expect(pending.single.kind, ReminderKind.postponed);
+      expect(pending.single.scheduledAt, DateTime(2026, 5, 1, 7, 25));
+      expect(gateway.scheduled, hasLength(1));
+    });
+
+    test(
+      'pengingat kedua yang sudah lewat tetap dilaporkan saat disusun ulang',
+      () async {
+        final source = InMemoryMedicationScheduleSource([defaultSchedule()]);
+        final gateway = FakeNotificationGateway();
+        var currentTime = now;
+        final service = MedicationReminderService(
+          scheduleSource: source,
+          gateway: gateway,
+          clock: () => currentTime,
+          horizonDays: 1,
+        );
+
+        await service.init();
+        currentTime = DateTime(2026, 5, 1, 7, 31);
+        // Misalnya jadwal D2 berubah dan pengingat disusun ulang.
+        await service.syncAll();
+
+        expect(service.unansweredDoses, hasLength(1));
+        expect(service.unansweredDoses.single.medicineName, 'Amlodipin');
+      },
+    );
+
+    test(
+      'jadwal yang berubah saat penyusunan ulang berjalan tetap diterapkan',
+      () async {
+        final source = InMemoryMedicationScheduleSource([defaultSchedule()]);
+        final gateway = _PausableGateway();
+        final service = MedicationReminderService(
+          scheduleSource: source,
+          gateway: gateway,
+          clock: () => now,
+          horizonDays: 1,
+        );
+        await service.init();
+
+        // Penyusunan ulang pertama tertahan di tengah jalan...
+        final gate = gateway.pause = Completer<void>();
+        final first = service.syncAll();
+        await Future<void>.delayed(Duration.zero);
+
+        // ...lalu pasien mengubah jam minum menjadi 08.00.
+        source.replaceAll([
+          testSchedule(
+            times: const [MedicationTime(8, 0)],
+            startDate: start,
+            endDate: end,
+          ),
+        ]);
+        await service.syncAll();
+        gate.complete();
+        await first;
+
+        expect(
+          service.pendingReminders.map((r) => r.scheduledAt.hour).toSet(),
+          {8},
+        );
+        expect(
+          gateway.scheduled.values.map((n) => n.scheduledAt.hour).toSet(),
+          {8},
+        );
+      },
+    );
   });
+}
+
+/// Gateway palsu yang bisa ditahan sekali saat menjadwalkan, untuk meniru
+/// penyusunan ulang yang masih berjalan.
+class _PausableGateway extends FakeNotificationGateway {
+  Completer<void>? pause;
+
+  @override
+  Future<bool> schedule({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledAt,
+    String? payload,
+  }) async {
+    final gate = pause;
+    if (gate != null) {
+      pause = null;
+      await gate.future;
+    }
+    return super.schedule(
+      id: id,
+      title: title,
+      body: body,
+      scheduledAt: scheduledAt,
+      payload: payload,
+    );
+  }
 }

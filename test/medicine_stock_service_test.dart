@@ -315,5 +315,45 @@ void main() {
       expect(result.status, StockConsumptionStatus.notFound);
       expect(result.reducedBy, 0);
     });
+
+    test('nama obat di stok ikut jadwal yang diubah, jumlahnya tetap', () async {
+      final source = InMemoryMedicationScheduleSource(defaultSchedules());
+      final service = MedicineStockService(
+        scheduleSource: source,
+        clock: () => now,
+      );
+      await service.init();
+      final before = service.stockOf('siti', 'med-amlodipin')!;
+
+      final changed = await service.updateMedicineInfo(
+        patientId: 'siti',
+        medicineId: 'med-amlodipin',
+        medicineName: 'Amlodipine',
+        strength: '10 mg',
+        unit: 'tablet',
+      );
+      final unchanged = await service.updateMedicineInfo(
+        patientId: 'siti',
+        medicineId: 'med-amlodipin',
+        medicineName: 'Amlodipine',
+        strength: '10 mg',
+        unit: 'tablet',
+      );
+      final missing = await service.updateMedicineInfo(
+        patientId: 'siti',
+        medicineId: 'med-tidak-ada',
+        medicineName: 'X',
+        strength: '',
+        unit: 'tablet',
+      );
+
+      final after = service.stockOf('siti', 'med-amlodipin')!;
+      expect(changed, isTrue);
+      expect(unchanged, isFalse);
+      expect(missing, isFalse);
+      expect(after.medicineName, 'Amlodipine');
+      expect(after.strength, '10 mg');
+      expect(after.quantity, before.quantity);
+    });
   });
 }

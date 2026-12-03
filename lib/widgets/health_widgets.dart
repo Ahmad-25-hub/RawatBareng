@@ -6,10 +6,11 @@ import '../models/health_record.dart';
 import '../theme.dart';
 import '../utils.dart';
 import 'common.dart';
+import 'medication_widgets.dart';
 
 /// Widget yang dipakai di dashboard pasien dan keluarga.
 
-// ---------------- Obat (data contoh, menunggu D2–D5) ----------------
+// ---------------- Obat hari ini (jadwal D2, status menunggu D4) ----------------
 
 class DoseStatusChip extends StatelessWidget {
   const DoseStatusChip(this.status, {super.key});
@@ -34,6 +35,13 @@ class TodayDosesCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (doses.isEmpty) {
+      return const EmptyCard(
+        icon: Icons.medication_outlined,
+        text: 'Tidak ada jadwal minum obat hari ini.',
+      );
+    }
+
     return AppCard(
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
       child: Column(
@@ -51,20 +59,24 @@ class TodayDosesCard extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
                     ),
                   ),
-                  SoftIcon(Icons.medication_rounded, color: dose.medicine.color, size: 38),
+                  SoftIcon(
+                    Icons.medication_rounded,
+                    color: medicineColor(dose.schedule.medicineId),
+                    size: 38,
+                  ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          dose.medicine.name,
+                          dose.schedule.displayName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
                         ),
                         Text(
-                          '${dose.medicine.strength} · ${dose.medicine.rule}',
+                          '${dose.schedule.doseLabel} · ${dose.schedule.instructionLabel}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(color: AppColors.textSoft, fontSize: 12.5),

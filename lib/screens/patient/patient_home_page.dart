@@ -6,6 +6,7 @@ import '../../models/health_record.dart';
 import '../../services/account_service.dart';
 import '../../services/control_service.dart';
 import '../../services/health_record_service.dart';
+import '../../services/medication_schedule_service.dart';
 import '../../services/medicine_stock_service.dart';
 import '../../theme.dart';
 import '../../utils.dart';
@@ -14,6 +15,7 @@ import '../../widgets/health_widgets.dart';
 import '../../widgets/stock_widgets.dart';
 import '../control/control_page.dart';
 import '../health/health_records_page.dart';
+import '../medication/medication_schedule_page.dart';
 import '../reminder/reminder_page.dart';
 import '../stock/medicine_stock_page.dart';
 
@@ -28,13 +30,18 @@ class PatientHomePage extends StatefulWidget {
 }
 
 class _PatientHomePageState extends State<PatientHomePage> {
-  // Data contoh. Nanti diambil dari jadwal obat asli (D2–D4).
-  final doses = SampleData.todayDoses();
+  // Jadwal hari ini sudah asli dari D2. Status minum masih disimpan sementara
+  // di layar ini (hilang saat aplikasi ditutup) sampai fitur catat minum (D4)
+  // selesai. Kuncinya doseKey, sama dengan kunci pengingat D3.
+  final _statuses = <String, DoseStatus>{};
 
-  Dose? get nextDose => doses.where((d) => d.status == DoseStatus.belum).firstOrNull;
+  List<Dose> _todayDoses(String patientId) => [
+    for (final scheduled in medicationSchedules.dosesOn(patientId, DateTime.now()))
+      Dose(scheduled, _statuses[scheduled.doseKey] ?? DoseStatus.belum),
+  ];
 
-  void markTaken() {
-    setState(() => nextDose!.status = DoseStatus.sudah);
+  void markTaken(Dose dose) {
+    setState(() => _statuses[dose.doseKey] = DoseStatus.sudah);
     showMessage(context, 'Tercatat. Terima kasih sudah minum obat 💜');
   }
 
@@ -45,12 +52,15 @@ class _PatientHomePageState extends State<PatientHomePage> {
   @override
   Widget build(BuildContext context) {
     final user = accounts.currentUser!;
-    final taken = doses.where((d) => d.status == DoseStatus.sudah).length;
 
-    // Dibangun ulang setiap jadwal kontrol, catatan kesehatan, atau stok berubah.
+    // Dibangun ulang setiap jadwal obat, jadwal kontrol, catatan kesehatan,
+    // atau stok berubah.
     return ListenableBuilder(
-      listenable: Listenable.merge([controls, healthRecords, medicineStocks]),
+      listenable: Listenable.merge([medicationSchedules, controls, healthRecords, medicineStocks]),
       builder: (context, _) {
+        final doses = _todayDoses(user.id);
+        final nextDose = doses.where((d) => d.status == DoseStatus.belum).firstOrNull;
+        final taken = doses.where((d) => d.status == DoseStatus.sudah).length;
         final nextControl = controls.nextOf(user.id);
         final stockSummaries = medicineStocks.summariesOf(user.id);
 
@@ -68,9 +78,17 @@ class _PatientHomePageState extends State<PatientHomePage> {
                   style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
                 ),
                 const SizedBox(height: 20),
-                _NextDoseCard(dose: nextDose, onTaken: markTaken, onPostpone: postpone),
-                const SizedBox(height: 16),
-                _ProgressCard(taken: taken, total: doses.length),
+                _NextDoseCard(
+                  dose: nextDose,
+                  hasDoses: doses.isNotEmpty,
+                  onTaken: () => markTaken(nextDose!),
+                  onPostpone: postpone,
+                  onOpenSchedule: () => openMedicationSchedule(context, user),
+                ),
+                if (doses.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _ProgressCard(taken: taken, total: doses.length),
+                ],
                 if (hasStockWarning(stockSummaries)) ...[
                   const SizedBox(height: 16),
                   StockAlertBanner(
@@ -88,7 +106,11 @@ class _PatientHomePageState extends State<PatientHomePage> {
                 ],
                 const SectionTitle('Menu'),
                 _MenuGrid(patient: user, onOpenFamily: widget.onOpenFamily),
-                const SectionTitle('Jadwal hari ini'),
+                SectionTitle(
+                  'Jadwal hari ini',
+                  action: 'Atur jadwal',
+                  onAction: () => openMedicationSchedule(context, user),
+                ),
                 TodayDosesCard(doses: doses),
                 SectionTitle(
                   'Kesehatan terakhir',
@@ -127,11 +149,21 @@ class _PatientHomePageState extends State<PatientHomePage> {
 
 /// Kartu ungu besar: obat yang harus diminum berikutnya.
 class _NextDoseCard extends StatelessWidget {
-  const _NextDoseCard({required this.dose, required this.onTaken, required this.onPostpone});
+  const _NextDoseCard({
+    required this.dose,
+    required this.hasDoses,
+    required this.onTaken,
+    required this.onPostpone,
+    required this.onOpenSchedule,
+  });
 
   final Dose? dose;
+
+  /// False jika hari ini tidak ada jadwal obat sama sekali.
+  final bool hasDoses;
   final VoidCallback onTaken;
   final VoidCallback onPostpone;
+  final VoidCallback onOpenSchedule;
 
   @override
   Widget build(BuildContext context) {
@@ -161,7 +193,9 @@ class _NextDoseCard extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.all(22),
-            child: dose == null
+            child: !hasDoses
+                ? _NoScheduleContent(onOpenSchedule: onOpenSchedule)
+                : dose == null
                 ? const Row(
                     children: [
                       Icon(Icons.celebration_rounded, color: Colors.white, size: 40),
@@ -196,12 +230,12 @@ class _NextDoseCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        '${dose.medicine.name} ${dose.medicine.strength}',
+                        dose.schedule.displayName,
                         style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '1 tablet · ${dose.medicine.rule}',
+                        '${dose.schedule.doseLabel} · ${dose.schedule.instructionLabel}',
                         style: const TextStyle(color: white70, fontSize: 16),
                       ),
                       const SizedBox(height: 20),
@@ -241,6 +275,49 @@ class _NextDoseCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Isi kartu ungu saat hari ini belum ada jadwal obat.
+class _NoScheduleContent extends StatelessWidget {
+  const _NoScheduleContent({required this.onOpenSchedule});
+
+  final VoidCallback onOpenSchedule;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Row(
+          children: [
+            Icon(Icons.event_note_rounded, color: Colors.white, size: 40),
+            SizedBox(width: 16),
+            Expanded(
+              child: Text(
+                'Belum ada jadwal obat hari ini',
+                style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'Masukkan obat dari apotek supaya pengingat bisa berbunyi tepat waktu.',
+          style: TextStyle(color: Color(0xD9FFFFFF), fontSize: 15, height: 1.4),
+        ),
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          onPressed: onOpenSchedule,
+          style: FilledButton.styleFrom(
+            backgroundColor: Colors.white,
+            foregroundColor: AppColors.primary,
+          ),
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Atur jadwal obat'),
+        ),
+      ],
     );
   }
 }
@@ -308,7 +385,7 @@ class _MenuGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = [
-      (Icons.medication_rounded, 'Jadwal Obat', AppColors.red, () => showSoon(context, 'Jadwal obat')),
+      (Icons.medication_rounded, 'Jadwal Obat', AppColors.red, () => openMedicationSchedule(context, patient)),
       (Icons.inventory_2_rounded, 'Stok Obat', AppColors.orange, () => openMedicineStock(context, patient)),
       (Icons.alarm_rounded, 'Pengingat', AppColors.blue, () => openReminderPage(context, patient)),
       (Icons.monitor_heart_rounded, 'Kesehatan', AppColors.blue, () => openHealthRecords(context, patient)),
