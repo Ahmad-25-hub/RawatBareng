@@ -1,3 +1,3 @@
-# rawat_bareng
+# RawatBareng
 
-A new Flutter project.
+Aplikasi Flutter pengingat obat dan kontrol pasien kronis.
