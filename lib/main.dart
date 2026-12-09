@@ -39,6 +39,12 @@ Future<void> main() async {
   // menghitung perkiraan habis, dan pengingat (D3) disusun dari jadwal yang
   // sama setiap aplikasi dibuka.
   await medicationSchedules.init();
+  // Jadwal (D2) ikut berganti setiap akun masuk/keluar, dan diambil ulang
+  // dari Supabase saat tautan keluarga berubah.
+  await medicationSchedules.useAccount(accounts.currentUser?.id);
+  accounts.addListener(
+    () => unawaited(medicationSchedules.useAccount(accounts.currentUser?.id)),
+  );
   await doseLogs.init();
   await medicineStocks.init();
   await medicationReminders.init();

@@ -80,3 +80,19 @@ insert into public.clinic_patients (clinic_id, patient_id, status, requested_by,
   ('00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-000000000001', 'disetujui', '00000000-0000-4000-8000-000000000005', now()),
   ('00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-000000000002', 'disetujui', '00000000-0000-4000-8000-000000000005', now())
 on conflict do nothing;
+
+-- 5. Jadwal obat (D2). ID jadwal dan ID obat sama dengan data contoh stok
+--    (D5) dan catat minum (D4) di aplikasi, supaya langsung tersambung.
+--    Tanggal dihitung dari hari seed dijalankan; jalankan ulang file ini
+--    tidak mengubah jadwal yang sudah ada.
+insert into public.medication_schedules (
+  id, patient_id, medicine_id, medicine_name, strength, dose_amount, dose_unit,
+  times, start_date, end_date, instruction, note
+) values
+  ('sch-siti-amlo', '00000000-0000-4000-8000-000000000001', 'med-amlodipin', 'Amlodipin', '5 mg', 1, 'tablet',
+   '[{"hour": 7, "minute": 0}]', current_date - 30, current_date + 60, 'Sesudah makan', 'Obat tensi'),
+  ('sch-siti-metformin', '00000000-0000-4000-8000-000000000001', 'med-metformin', 'Metformin', '500 mg', 1, 'tablet',
+   '[{"hour": 7, "minute": 0}, {"hour": 19, "minute": 0}]', current_date - 30, current_date + 60, 'Sesudah makan', 'Obat gula darah'),
+  ('sch-budi-glimepirid', '00000000-0000-4000-8000-000000000002', 'med-glimepirid', 'Glimepirid', '2 mg', 1, 'tablet',
+   '[{"hour": 8, "minute": 0}]', current_date - 14, current_date + 30, 'Sebelum makan', 'Diminum sebelum sarapan')
+on conflict (id) do nothing;

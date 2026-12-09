@@ -5,7 +5,9 @@
 1. Di SQL Editor, jalankan berurutan:
    1. `supabase/migrations/20261209000000_skema_awal.sql`
    2. `supabase/migrations/20261210000000_realtime_tautan.sql`
-   3. `supabase/seed_demo.sql` (akun demo, kata sandi `demo123`)
+   3. `supabase/migrations/20261211000000_realtime_jadwal_obat.sql`
+   4. `supabase/seed_demo.sql` (akun demo + jadwal obat demo, kata sandi `demo123`).
+      Aman dijalankan ulang setiap ada data demo baru.
 2. Authentication → Sign In / Providers → Email: matikan **Confirm email**.
 3. Bagikan **Project URL** dan **publishable key** (Project Settings → API) ke anggota tim.
    Jangan bagikan atau memakai secret / service_role key di aplikasi.
@@ -30,7 +32,7 @@
 | Fitur | Status |
 |---|---|
 | D1 Akun & penautan keluarga | Supabase (`AccountService`) |
-| D2 Jadwal obat | masih di HP |
+| D2 Jadwal obat | Supabase (`MedicationScheduleService`), salinan di HP untuk offline |
 | D4 Catat minum | masih di HP |
 | D5 Stok | masih di HP |
 | D6 Jadwal kontrol | masih di HP |
@@ -47,3 +49,9 @@ Saat memindahkan sebuah service:
   di `lib/data/demo_ids.dart`.
 - Aturan akses sudah diatur RLS di database: pasien baca-tulis, keluarga dan
   klinik hanya baca (klinik boleh menulis jadwal kontrol).
+
+Contoh yang sudah jadi: D2 (`medication_schedule_service.dart` +
+`medication_schedule_remote.dart`). Polanya: service tetap memegang data di
+memori dan salinan di HP; `useAccount()` dipanggil `main.dart` saat akun
+berganti; simpan/hapus ke server dulu, baru ke HP. Tanpa `remote` (unit
+test), service bekerja seperti dulu dengan data demo lokal.

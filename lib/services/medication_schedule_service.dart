@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/demo_ids.dart';
 import '../models/medication_schedule.dart';
 import '../utils.dart';
+import 'medication_schedule_remote.dart';
 import 'medication_schedule_source.dart';
 
 /// Data obat sederhana untuk mencari ID obat yang sudah ada, misalnya dari
@@ -19,24 +21,33 @@ typedef KnownMedicine = ({String id, String name, String strength});
 /// service memanggil `notifyListeners()`; `main.dart` meneruskannya ke D3/D5
 /// supaya pengingat disusun ulang dan perkiraan stok dihitung ulang.
 ///
-/// Sementara disimpan di HP memakai shared_preferences, sama seperti fitur
-/// lain. Nanti bisa diganti Supabase tanpa mengubah layar.
+/// Jika [remote] diisi (di aplikasi: Supabase), jadwal disimpan di server dan
+/// salinannya di HP, supaya pengingat tetap terpasang saat offline. Jika
+/// kosong (unit test), jadwal hanya disimpan di HP dan diisi data demo.
 class MedicationScheduleService extends ChangeNotifier
     implements MedicationScheduleSource {
-  MedicationScheduleService({DateTime Function()? clock})
+  MedicationScheduleService({DateTime Function()? clock, this._remote})
     : _clock = clock ?? DateTime.now;
 
   static const storageKey = 'medication_schedules_v1';
+
+  /// Akun pemilik salinan jadwal di HP.
+  static const ownerKey = 'medication_schedules_owner_v1';
 
   /// Key adapter sementara milik D3/D5 sebelum D2 selesai. Isinya dipindahkan
   /// satu kali supaya jadwal yang sudah ada di HP tidak hilang.
   static const legacyAdapterKey = 'medication_schedule_adapter_v1';
 
   final DateTime Function() _clock;
+  final MedicationScheduleRemote? _remote;
 
   late SharedPreferences _prefs;
   List<MedicationSchedule> _schedules = [];
   bool _initialized = false;
+
+  /// Akun yang sedang masuk (hanya dipakai jika tersambung ke server).
+  String? _ownerId;
+  Future<void> Function()? _stopWatching;
 
   Future<void> init() async {
     if (_initialized) return;
@@ -45,7 +56,7 @@ class MedicationScheduleService extends ChangeNotifier
     final saved = _prefs.getString(storageKey);
     if (saved != null) {
       _schedules = _decode(saved) ?? [];
-    } else {
+    } else if (_remote == null) {
       final legacy = _prefs.getString(legacyAdapterKey);
       _schedules = (legacy == null ? null : _decode(legacy)) ?? _demoSchedules();
       await _save();
@@ -54,10 +65,65 @@ class MedicationScheduleService extends ChangeNotifier
     _initialized = true;
   }
 
+  // ---------------- Sinkron dengan server ----------------
+
+  /// Dipanggil saat aplikasi dibuka dan setiap kali akun berubah (lihat
+  /// `main.dart`).
+  ///
+  /// Salinan di HP langsung dipakai, lalu diperbarui dari server di latar
+  /// belakang. Jika akunnya sama, jadwal hanya diambil ulang (misalnya setelah
+  /// keluarga baru disetujui pasien).
+  Future<void> useAccount(String? userId) async {
+    final remote = _remote;
+    if (remote == null) return;
+    if (userId == _ownerId) {
+      if (userId != null) unawaited(refresh());
+      return;
+    }
+
+    await _stopWatching?.call();
+    _stopWatching = null;
+    _ownerId = userId;
+    if (_prefs.getString(ownerKey) != userId) {
+      // Jadwal akun sebelumnya tidak boleh terbawa ke akun ini.
+      _schedules = [];
+      await _saveAndNotify();
+    }
+    if (userId == null) return;
+
+    _stopWatching = remote.watch(() => unawaited(refresh()));
+    unawaited(refresh());
+  }
+
+  /// Mengambil ulang semua jadwal dari server. Jika gagal (misalnya tidak ada
+  /// internet), salinan di HP tetap dipakai.
+  Future<void> refresh() async {
+    final remote = _remote;
+    final owner = _ownerId;
+    if (remote == null || owner == null) return;
+    try {
+      final fresh = await remote.fetchAll();
+      if (owner != _ownerId) return; // akun sudah berganti
+      if (_encode(fresh) == _encode(_schedules)) return;
+      _schedules = fresh;
+      await _saveAndNotify();
+    } catch (error) {
+      debugPrint('Jadwal obat tidak bisa diambil dari server: $error');
+    }
+  }
+
   // ---------------- Membaca jadwal ----------------
 
+  /// Jadwal yang pengingatnya dipasang di HP ini (D3).
+  ///
+  /// Jika tersambung ke server, hanya jadwal milik akun yang sedang masuk.
+  /// Jadwal pasien yang dilihat keluarga tidak ikut berbunyi di HP keluarga.
   @override
-  List<MedicationSchedule> get allSchedules => List.unmodifiable(_schedules);
+  List<MedicationSchedule> get allSchedules => List.unmodifiable(
+    _remote == null
+        ? _schedules
+        : _schedules.where((schedule) => schedule.patientId == _ownerId),
+  );
 
   /// Semua jadwal milik satu pasien, urut nama obat lalu jam pertama.
   @override
@@ -153,6 +219,17 @@ class MedicationScheduleService extends ChangeNotifier
       instruction: schedule.instruction.trim(),
       note: schedule.note.trim(),
     );
+
+    final remote = _remote;
+    if (remote != null) {
+      try {
+        await remote.upsert(cleaned);
+      } catch (error) {
+        debugPrint('Jadwal obat gagal disimpan ke server: $error');
+        return 'Jadwal belum tersimpan. Periksa koneksi internet lalu coba lagi.';
+      }
+    }
+
     _schedules.removeWhere((item) => item.id == cleaned.id);
     _schedules.add(cleaned);
     await _saveAndNotify();
@@ -160,10 +237,22 @@ class MedicationScheduleService extends ChangeNotifier
   }
 
   /// Menghapus jadwal. Data stok obatnya tidak ikut dihapus.
+  ///
+  /// Mengembalikan false jika jadwal tidak ada atau gagal dihapus di server.
   Future<bool> delete(String scheduleId) async {
-    final before = _schedules.length;
+    if (scheduleById(scheduleId) == null) return false;
+
+    final remote = _remote;
+    if (remote != null) {
+      try {
+        await remote.delete(scheduleId);
+      } catch (error) {
+        debugPrint('Jadwal obat gagal dihapus di server: $error');
+        return false;
+      }
+    }
+
     _schedules.removeWhere((schedule) => schedule.id == scheduleId);
-    if (_schedules.length == before) return false;
     await _saveAndNotify();
     return true;
   }
@@ -250,11 +339,17 @@ class MedicationScheduleService extends ChangeNotifier
     }
   }
 
+  static String _encode(List<MedicationSchedule> schedules) =>
+      jsonEncode([for (final schedule in schedules) schedule.toJson()]);
+
   Future<void> _save() async {
-    await _prefs.setString(
-      storageKey,
-      jsonEncode([for (final schedule in _schedules) schedule.toJson()]),
-    );
+    await _prefs.setString(storageKey, _encode(_schedules));
+    final owner = _ownerId;
+    if (owner == null) {
+      await _prefs.remove(ownerKey);
+    } else {
+      await _prefs.setString(ownerKey, owner);
+    }
   }
 
   Future<void> _saveAndNotify() async {
@@ -316,4 +411,6 @@ class MedicationScheduleService extends ChangeNotifier
 }
 
 /// Satu objek yang dipakai bersama oleh layar, pengingat (D3), dan stok (D5).
-final medicationSchedules = MedicationScheduleService();
+final medicationSchedules = MedicationScheduleService(
+  remote: SupabaseMedicationScheduleRemote(),
+);

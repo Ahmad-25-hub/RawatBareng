@@ -7,7 +7,8 @@ import '../models/medication_schedule.dart';
 /// `MedicationScheduleService` (D2) di `medication_schedule_service.dart`.
 /// Unit test boleh memakai implementasi palsu.
 abstract class MedicationScheduleSource {
-  /// Semua jadwal dari semua pasien. Dipakai D3 saat menjadwalkan notifikasi.
+  /// Semua jadwal yang pengingatnya dipasang di HP ini (milik akun yang
+  /// sedang masuk). Dipakai D3 saat menjadwalkan notifikasi.
   List<MedicationSchedule> get allSchedules;
 
   /// Jadwal milik satu pasien. Dipakai D5 untuk menghitung konsumsi harian.

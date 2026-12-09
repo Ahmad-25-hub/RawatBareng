@@ -265,6 +265,49 @@ class MedicationSchedule {
         instruction: json['instruction'] as String? ?? '',
         note: json['note'] as String? ?? '',
       );
+
+  /// Satu baris untuk tabel `medication_schedules` di Supabase.
+  Map<String, dynamic> toRow() => {
+    'id': id,
+    'patient_id': patientId,
+    'medicine_id': medicineId,
+    'medicine_name': medicineName,
+    'strength': strength,
+    'dose_amount': doseAmount,
+    'dose_unit': doseUnit,
+    'times': [for (final time in times) time.toJson()],
+    'start_date': _dateText(startDate),
+    'end_date': _dateText(endDate),
+    'instruction': instruction,
+    'note': note,
+  };
+
+  /// Dari satu baris tabel `medication_schedules`. Kolom `date` dibaca
+  /// sebagai tengah malam waktu HP, sama seperti tanggal di aplikasi.
+  factory MedicationSchedule.fromRow(Map<String, dynamic> row) =>
+      MedicationSchedule(
+        id: row['id'] as String,
+        patientId: row['patient_id'] as String,
+        medicineId: row['medicine_id'] as String,
+        medicineName: row['medicine_name'] as String,
+        strength: row['strength'] as String? ?? '',
+        doseAmount: row['dose_amount'] as int? ?? 1,
+        doseUnit: row['dose_unit'] as String? ?? 'tablet',
+        times: [
+          for (final item in row['times'] as List<dynamic>)
+            MedicationTime.fromJson(item as Map<String, dynamic>),
+        ],
+        startDate: DateTime.parse(row['start_date'] as String),
+        endDate: DateTime.parse(row['end_date'] as String),
+        instruction: row['instruction'] as String? ?? '',
+        note: row['note'] as String? ?? '',
+      );
+
+  /// Contoh: "2026-05-01".
+  static String _dateText(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
 }
 
 /// Satu kali minum obat pada jam tertentu, diturunkan dari jadwal D2.

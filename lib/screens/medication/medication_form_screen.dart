@@ -330,7 +330,15 @@ class _MedicationFormScreenState extends State<MedicationFormScreen> {
       confirmLabel: 'Hapus',
     );
     if (!ok) return;
-    await _schedules.delete(schedule.id);
+    final deleted = await _schedules.delete(schedule.id);
+    if (!mounted) return;
+    if (!deleted) {
+      setState(
+        () => error =
+            'Jadwal belum terhapus. Periksa koneksi internet lalu coba lagi.',
+      );
+      return;
+    }
     if (mounted) {
       Navigator.pop(context, 'Jadwal ${schedule.medicineName} dihapus.');
     }
