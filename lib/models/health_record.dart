@@ -71,6 +71,29 @@ class HealthRecord {
         sugar: json['sugar'],
         note: json['note'] ?? '',
       );
+
+  /// Satu baris untuk tabel `health_records` di Supabase. Waktu dikirim UTC.
+  Map<String, dynamic> toRow() => {
+        'id': id,
+        'patient_id': patientId,
+        'type': type.name,
+        'recorded_at': time.toUtc().toIso8601String(),
+        'systolic': systolic,
+        'diastolic': diastolic,
+        'sugar': sugar,
+        'note': note,
+      };
+
+  factory HealthRecord.fromRow(Map<String, dynamic> row) => HealthRecord(
+        id: row['id'] as String,
+        patientId: row['patient_id'] as String,
+        type: RecordType.values.byName(row['type'] as String),
+        time: DateTime.parse(row['recorded_at'] as String).toLocal(),
+        systolic: row['systolic'] as int?,
+        diastolic: row['diastolic'] as int?,
+        sugar: row['sugar'] as int?,
+        note: row['note'] as String? ?? '',
+      );
 }
 
 /// Batas umum: tinggi mulai 140/90, rendah di bawah 90/60.

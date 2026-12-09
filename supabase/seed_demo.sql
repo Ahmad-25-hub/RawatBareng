@@ -134,3 +134,35 @@ select patient_id, dose_key,
 from numbered
 where n % 7 <> 0
 on conflict (patient_id, dose_key) do nothing;
+
+-- 7. Catatan kesehatan (D7): tensi pagi Ibu Siti 7 hari, gula darah, keluhan,
+--    dan beberapa catatan Pak Budi. Jam dalam WIB; catatan yang jamnya belum
+--    tiba hari ini tidak dibuat.
+insert into public.health_records (id, patient_id, type, recorded_at, systolic, diastolic, sugar, note)
+select id, patient_id, type, recorded_at, systolic, diastolic, sugar, note
+from (
+  select
+    v.id,
+    v.patient_id::uuid as patient_id,
+    v.type::public.record_type as type,
+    ((now() at time zone 'Asia/Jakarta')::date - v.days_ago + v.at_time) at time zone 'Asia/Jakarta' as recorded_at,
+    v.systolic, v.diastolic, v.sugar, v.note
+  from (values
+    ('r-siti-t0', '00000000-0000-4000-8000-000000000001', 'tensi', 6, time '07:15', 138::int, 88::int, null::int, ''),
+    ('r-siti-t1', '00000000-0000-4000-8000-000000000001', 'tensi', 5, time '07:15', 142, 90, null, ''),
+    ('r-siti-t2', '00000000-0000-4000-8000-000000000001', 'tensi', 4, time '07:15', 135, 85, null, ''),
+    ('r-siti-t3', '00000000-0000-4000-8000-000000000001', 'tensi', 3, time '07:15', 150, 95, null, ''),
+    ('r-siti-t4', '00000000-0000-4000-8000-000000000001', 'tensi', 2, time '07:15', 146, 92, null, ''),
+    ('r-siti-t5', '00000000-0000-4000-8000-000000000001', 'tensi', 1, time '07:15', 136, 86, null, ''),
+    ('r-siti-t6', '00000000-0000-4000-8000-000000000001', 'tensi', 0, time '07:15', 140, 90, null, ''),
+    ('r-siti-g1', '00000000-0000-4000-8000-000000000001', 'gulaDarah', 5, time '06:30', null, null, 115, 'Gula darah puasa'),
+    ('r-siti-g2', '00000000-0000-4000-8000-000000000001', 'gulaDarah', 0, time '06:30', null, null, 120, 'Gula darah puasa'),
+    ('r-siti-k1', '00000000-0000-4000-8000-000000000001', 'keluhan', 3, time '08:00', null, null, null, 'Agak pusing setelah bangun tidur'),
+    ('r-siti-k2', '00000000-0000-4000-8000-000000000001', 'keluhan', 1, time '17:30', null, null, null, 'Kaki sedikit bengkak di sore hari'),
+    ('r-budi-t1', '00000000-0000-4000-8000-000000000002', 'tensi', 2, time '07:00', 128, 82, null, ''),
+    ('r-budi-t2', '00000000-0000-4000-8000-000000000002', 'tensi', 0, time '07:00', 125, 80, null, ''),
+    ('r-budi-g1', '00000000-0000-4000-8000-000000000002', 'gulaDarah', 1, time '12:30', null, null, 182, 'Dua jam setelah makan siang')
+  ) as v (id, patient_id, type, days_ago, at_time, systolic, diastolic, sugar, note)
+) as r
+where r.recorded_at <= now()
+on conflict (id) do nothing;

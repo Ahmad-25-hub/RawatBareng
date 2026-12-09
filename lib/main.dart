@@ -48,7 +48,8 @@ Future<void> main() async {
   runApp(const RawatBarengApp());
 }
 
-/// Data yang sudah di Supabase (D2 jadwal, D4 catat minum) ikut berganti
+/// Data yang sudah di Supabase (D2 jadwal, D4 catat minum, D7 catatan
+/// kesehatan) ikut berganti
 /// setiap akun masuk/keluar, diambil ulang saat tautan keluarga berubah, dan
 /// saat aplikasi dibuka kembali (sekalian mengirim jawaban yang tertunda
 /// karena offline).
@@ -57,6 +58,7 @@ Future<void> connectAccountData() async {
     final id = accounts.currentUser?.id;
     await medicationSchedules.useAccount(id);
     await doseLogs.useAccount(id);
+    await healthRecords.useAccount(id);
   }
 
   await useCurrentAccount();
@@ -65,6 +67,7 @@ Future<void> connectAccountData() async {
     onResume: () {
       unawaited(medicationSchedules.refresh());
       unawaited(doseLogs.refresh());
+      unawaited(healthRecords.refresh());
     },
   );
 }
