@@ -7,8 +7,9 @@
    2. `supabase/migrations/20261210000000_realtime_tautan.sql`
    3. `supabase/migrations/20261211000000_realtime_jadwal_obat.sql`
    4. `supabase/migrations/20261212000000_lindungi_jawaban_minum.sql`
-   5. `supabase/seed_demo.sql` (akun demo, jadwal obat, riwayat minum 7 hari,
-      catatan kesehatan;
+   5. `supabase/migrations/20261213000000_nama_klinik_untuk_keluarga.sql`
+   6. `supabase/seed_demo.sql` (akun demo, jadwal obat, riwayat minum 7 hari,
+      catatan kesehatan, jadwal kontrol;
       kata sandi `demo123`).
       Aman dijalankan ulang setiap ada data demo baru.
 2. Authentication → Sign In / Providers → Email: matikan **Confirm email**.
@@ -38,7 +39,7 @@
 | D2 Jadwal obat | Supabase (`MedicationScheduleService`), salinan di HP untuk offline |
 | D4 Catat minum | Supabase (`DoseLogService`), antrean kirim saat offline |
 | D5 Stok | masih di HP |
-| D6 Jadwal kontrol | masih di HP |
+| D6 Jadwal kontrol | Supabase (`ControlService`), pola D2; klinik juga bisa membuat jadwal |
 | D7 Catatan kesehatan | Supabase (`HealthRecordService`), antrean kirim saat offline |
 | D3 Pengingat, D8 Mode lansia | tetap di HP (khusus perangkat) |
 

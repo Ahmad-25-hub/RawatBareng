@@ -61,7 +61,7 @@ class _ControlFormScreenState extends State<ControlFormScreen> {
       return;
     }
 
-    await controls.save(ControlVisit(
+    final failed = await controls.save(ControlVisit(
       id: widget.visit?.id ?? newId(),
       patientId: widget.patient.id,
       date: date!,
@@ -70,8 +70,16 @@ class _ControlFormScreenState extends State<ControlFormScreen> {
       note: noteController.text.trim(),
       referralReady: widget.visit?.referralReady ?? false,
       done: widget.visit?.done ?? false,
+      // Jadwal dari klinik tetap tercatat milik klinik itu.
+      clinicId: widget.visit?.clinicId,
+      clinicName: widget.visit?.clinicName,
     ));
-    if (mounted) Navigator.pop(context);
+    if (!mounted) return;
+    if (failed != null) {
+      setState(() => error = failed);
+      return;
+    }
+    Navigator.pop(context);
   }
 
   Future<void> delete() async {
@@ -82,8 +90,13 @@ class _ControlFormScreenState extends State<ControlFormScreen> {
       confirmLabel: 'Hapus',
     );
     if (!ok) return;
-    await controls.delete(widget.visit!);
-    if (mounted) Navigator.pop(context);
+    final failed = await controls.delete(widget.visit!);
+    if (!mounted) return;
+    if (failed != null) {
+      setState(() => error = failed);
+      return;
+    }
+    Navigator.pop(context);
   }
 
   @override

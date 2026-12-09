@@ -166,3 +166,25 @@ from (
 ) as r
 where r.recorded_at <= now()
 on conflict (id) do nothing;
+
+-- 8. Jadwal kontrol (D6). Tanggal dihitung dari hari ini (WIB). Satu jadwal
+--    dibuat oleh Klinik Sehat Bersama, supaya tampil "Dijadwalkan oleh ..."
+--    di HP Ibu Siti dan keluarganya.
+insert into public.control_visits (
+  id, patient_id, visit_at, place, doctor, note, referral_ready, done, clinic_id, created_by
+)
+select v.id, v.patient_id::uuid,
+       ((now() at time zone 'Asia/Jakarta')::date + v.in_days)::timestamp at time zone 'Asia/Jakarta',
+       v.place, v.doctor, v.note, v.referral_ready, v.done, v.clinic_id::uuid, v.created_by::uuid
+from (values
+  ('k1', '00000000-0000-4000-8000-000000000001', 6, 'RSUD Kota', 'Poli Penyakit Dalam · dr. Hendra',
+   'Bawa buku kontrol dan hasil lab terakhir', false, false, null, '00000000-0000-4000-8000-000000000001'),
+  ('k2', '00000000-0000-4000-8000-000000000001', -24, 'RSUD Kota', 'Poli Penyakit Dalam · dr. Hendra',
+   '', true, true, null, '00000000-0000-4000-8000-000000000001'),
+  ('k3', '00000000-0000-4000-8000-000000000002', 20, 'Puskesmas Sukamaju', 'Poli Umum',
+   '', false, false, null, '00000000-0000-4000-8000-000000000002'),
+  ('k-klinik-1', '00000000-0000-4000-8000-000000000001', 13, 'Klinik Sehat Bersama', 'dr. Ayu · Poli Penyakit Dalam',
+   'Cek HbA1c, puasa 8 jam sebelumnya', false, false,
+   '00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-000000000005')
+) as v (id, patient_id, in_days, place, doctor, note, referral_ready, done, clinic_id, created_by)
+on conflict (id) do nothing;

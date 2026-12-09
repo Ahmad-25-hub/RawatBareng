@@ -109,8 +109,9 @@ class _NextControlCard extends StatelessWidget {
       danger: false,
     );
     if (!ok) return;
-    await controls.markDone(visit);
+    final failed = await controls.markDone(visit);
     if (!context.mounted) return;
+    if (failed != null) return showControlError(context, failed);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: const Text('Tercatat. Jangan lupa masukkan jadwal kontrol berikutnya.'),
@@ -148,6 +149,11 @@ class _NextControlCard extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           _InfoRow(icon: Icons.local_hospital_rounded, text: visit.place),
+          if (visit.fromClinic)
+            _InfoRow(
+              icon: Icons.verified_rounded,
+              text: 'Dijadwalkan oleh ${visit.clinicName ?? 'klinik'}',
+            ),
           if (visit.doctor.isNotEmpty) _InfoRow(icon: Icons.medical_services_rounded, text: visit.doctor),
           if (visit.note.isNotEmpty) _InfoRow(icon: Icons.sticky_note_2_rounded, text: visit.note),
           const SizedBox(height: 8),
@@ -177,7 +183,10 @@ class _NextControlCard extends StatelessWidget {
                 else
                   Switch(
                     value: visit.referralReady,
-                    onChanged: (ready) => controls.setReferralReady(visit, ready),
+                    onChanged: (ready) async {
+                      final failed = await controls.setReferralReady(visit, ready);
+                      if (failed != null && context.mounted) showControlError(context, failed);
+                    },
                   ),
               ],
             ),
@@ -268,6 +277,11 @@ class _ControlTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(visit.place, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                  if (visit.fromClinic)
+                    Text(
+                      'Dari ${visit.clinicName ?? 'klinik'}',
+                      style: const TextStyle(color: AppColors.primary, fontSize: 12, fontWeight: FontWeight.w600),
+                    ),
                   if (visit.doctor.isNotEmpty)
                     Text(
                       visit.doctor,
@@ -283,7 +297,10 @@ class _ControlTile extends StatelessWidget {
             if (unconfirmed && !readOnly)
               IconButton(
                 tooltip: 'Tandai sudah kontrol',
-                onPressed: () => controls.markDone(visit),
+                onPressed: () async {
+                  final failed = await controls.markDone(visit);
+                  if (failed != null && context.mounted) showControlError(context, failed);
+                },
                 icon: const Icon(Icons.check_circle_outline_rounded, color: AppColors.green),
               ),
           ],
@@ -291,4 +308,9 @@ class _ControlTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Pesan singkat saat perubahan jadwal kontrol gagal tersimpan.
+void showControlError(BuildContext context, String message) {
+  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
 }
