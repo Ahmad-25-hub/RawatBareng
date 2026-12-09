@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rawat_bareng/data/demo_ids.dart';
 import 'package:rawat_bareng/models/app_user.dart';
 import 'package:rawat_bareng/screens/reminder/reminder_page.dart';
 import 'package:rawat_bareng/screens/stock/medicine_stock_page.dart';
@@ -14,10 +15,9 @@ void main() {
 
   final now = DateTime(2026, 5, 1, 6, 0);
   final patient = AppUser(
-    id: 'siti',
+    id: DemoIds.siti,
     name: 'Ibu Siti Aminah',
     email: 'siti@test.com',
-    password: 'rahasia',
     role: Role.pasien,
   );
 
@@ -107,7 +107,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Tambah stok'));
     await tester.pumpAndSettle();
 
-    expect(service.stockOf('siti', 'med-amlodipin')!.quantity, 10);
+    expect(service.stockOf(DemoIds.siti, 'med-amlodipin')!.quantity, 10);
   });
 
   testWidgets('halaman pengingat menampilkan jadwal dan status izin', (

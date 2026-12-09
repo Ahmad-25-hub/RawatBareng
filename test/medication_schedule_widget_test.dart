@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rawat_bareng/data/demo_ids.dart';
 import 'package:rawat_bareng/models/app_user.dart';
 import 'package:rawat_bareng/screens/medication/medication_form_screen.dart';
 import 'package:rawat_bareng/screens/medication/medication_schedule_page.dart';
@@ -12,10 +13,9 @@ void main() {
 
   final today = DateTime(2026, 5, 10, 9, 0);
   final patient = AppUser(
-    id: 'siti',
+    id: DemoIds.siti,
     name: 'Ibu Siti Aminah',
     email: 'siti@test.com',
-    password: 'rahasia',
     role: Role.pasien,
   );
 
@@ -96,7 +96,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Nama obat wajib diisi'), findsOneWidget);
-    expect(schedules.schedulesFor('siti'), hasLength(2));
+    expect(schedules.schedulesFor(DemoIds.siti), hasLength(2));
   });
 
   testWidgets('pasien bisa menambah obat beserta jumlah yang dimiliki', (
@@ -130,13 +130,13 @@ void main() {
     await tester.pumpAndSettle();
 
     final saved = schedules
-        .schedulesFor('siti')
+        .schedulesFor(DemoIds.siti)
         .firstWhere((s) => s.medicineName == 'Captopril');
     expect(saved.medicineId, 'med-captopril-25-mg');
     expect(saved.timesLabel, '07.00 · 19.00');
     expect(saved.instruction, 'Sesudah makan');
 
-    final stock = stocks.stockOf('siti', 'med-captopril-25-mg');
+    final stock = stocks.stockOf(DemoIds.siti, 'med-captopril-25-mg');
     expect(stock?.quantity, 20);
     expect(stock?.unit, 'tablet');
 
@@ -165,11 +165,11 @@ void main() {
     await tester.tap(find.text('Hapus'));
     await tester.pumpAndSettle();
 
-    expect(schedules.schedulesFor('siti').map((s) => s.medicineName), [
+    expect(schedules.schedulesFor(DemoIds.siti).map((s) => s.medicineName), [
       'Metformin',
     ]);
     expect(find.text('Amlodipin 5 mg'), findsNothing);
     // Stok tidak ikut terhapus.
-    expect(stocks.stockOf('siti', 'med-amlodipin'), isNotNull);
+    expect(stocks.stockOf(DemoIds.siti, 'med-amlodipin'), isNotNull);
   });
 }

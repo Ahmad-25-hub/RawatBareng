@@ -1,3 +1,4 @@
+import 'package:rawat_bareng/data/demo_ids.dart';
 import 'package:rawat_bareng/models/medication_schedule.dart';
 import 'package:rawat_bareng/services/medication_schedule_source.dart';
 import 'package:rawat_bareng/services/reminder_notification_gateway.dart';
@@ -99,7 +100,7 @@ class FakeNotificationGateway implements ReminderNotificationGateway {
 /// Membuat jadwal uji dengan nilai awal yang masuk akal.
 MedicationSchedule testSchedule({
   String id = 'sch-test',
-  String patientId = 'siti',
+  String patientId = DemoIds.siti,
   String medicineId = 'med-amlodipin',
   String medicineName = 'Amlodipin',
   String strength = '5 mg',

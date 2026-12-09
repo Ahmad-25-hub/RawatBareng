@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rawat_bareng/data/demo_ids.dart';
 import 'package:rawat_bareng/models/medication_schedule.dart';
 import 'package:rawat_bareng/services/medication_schedule_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -47,10 +48,10 @@ void main() {
       await service.init();
 
       expect(
-        service.schedulesFor('siti').map((s) => s.medicineId),
+        service.schedulesFor(DemoIds.siti).map((s) => s.medicineId),
         containsAll(['med-amlodipin', 'med-metformin']),
       );
-      expect(service.schedulesFor('budi'), hasLength(1));
+      expect(service.schedulesFor(DemoIds.budi), hasLength(1));
     });
 
     test('jadwal baru tersimpan dan terbaca lagi setelah aplikasi dibuka ulang', () async {
@@ -192,18 +193,18 @@ void main() {
 
       // Sama dengan jadwal demo Ibu Siti (huruf besar/kecil dan spasi diabaikan).
       expect(
-        service.resolveMedicineId(patientId: 'siti', medicineName: 'amlodipin', strength: '5mg'),
+        service.resolveMedicineId(patientId: DemoIds.siti, medicineName: 'amlodipin', strength: '5mg'),
         'med-amlodipin',
       );
       // Kekuatan berbeda = obat berbeda.
       expect(
-        service.resolveMedicineId(patientId: 'siti', medicineName: 'Amlodipin', strength: '10 mg'),
+        service.resolveMedicineId(patientId: DemoIds.siti, medicineName: 'Amlodipin', strength: '10 mg'),
         'med-amlodipin-10-mg',
       );
       // Stok lama tanpa jadwal tersambung kembali.
       expect(
         service.resolveMedicineId(
-          patientId: 'siti',
+          patientId: DemoIds.siti,
           medicineName: 'Captopril',
           strength: '25 mg',
           knownMedicines: const [(id: 'med-lama', name: 'Captopril', strength: '25 mg')],
@@ -213,7 +214,7 @@ void main() {
       // Jadwal yang diubah tetap memakai ID lamanya.
       expect(
         service.resolveMedicineId(
-          patientId: 'siti',
+          patientId: DemoIds.siti,
           medicineName: 'Amlodipine',
           strength: '5 mg',
           currentId: 'med-amlodipin',
@@ -223,7 +224,7 @@ void main() {
       // ID yang sudah dipakai obat lain diberi nomor.
       expect(
         service.resolveMedicineId(
-          patientId: 'siti',
+          patientId: DemoIds.siti,
           medicineName: 'Captopril',
           strength: '',
           knownMedicines: const [(id: 'med-captopril', name: 'Kaptopril', strength: '')],

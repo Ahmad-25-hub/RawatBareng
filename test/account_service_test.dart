@@ -2,48 +2,44 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rawat_bareng/models/app_user.dart';
 import 'package:rawat_bareng/models/family_link.dart';
 import 'package:rawat_bareng/services/account_service.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
+// Aturan penautan (kode undangan, persetujuan, siapa boleh melihat apa) ada
+// di database dan diuji lewat SQL. Di sini hanya bagian yang ada di Dart.
 void main() {
-  setUp(() => SharedPreferences.setMockInitialValues({}));
+  test('profil dari Supabase terbaca, termasuk akun klinik', () {
+    final user = AppUser.fromRow({
+      'id': '00000000-0000-4000-8000-000000000001',
+      'name': 'Ibu Siti Aminah',
+      'email': 'pasien@demo.com',
+      'role': 'pasien',
+      'invite_code': 'SITI24',
+      'created_at': '2026-12-09T00:00:00Z',
+    });
+    expect(user.role, Role.pasien);
+    expect(user.inviteCode, 'SITI24');
+    expect(user.shortName, 'Ibu Siti');
+    expect(AppUser.fromJson(user.toJson()).name, 'Ibu Siti Aminah');
 
-  test('keluarga baru bisa melihat pasien setelah pasien menyetujui', () async {
-    final service = AccountService();
-    await service.init();
-
-    // Pasien mendaftar dan otomatis mendapat kode undangan
-    await service.register(name: 'Ibu Ani', email: 'ani@test.com', password: 'rahasia', role: Role.pasien);
-    final code = service.currentUser!.inviteCode!;
-    expect(code.length, 6);
-
-    // Keluarga mendaftar lalu memasukkan kode (huruf kecil tetap diterima)
-    await service.logout();
-    await service.register(name: 'Bayu', email: 'bayu@test.com', password: 'rahasia', role: Role.keluarga);
-    expect(await service.requestLink('ZZZZZZ'), isNotNull);
-    expect(await service.requestLink(code.toLowerCase()), isNull);
-    expect(service.linkedUsers(LinkStatus.menunggu).single.name, 'Ibu Ani');
-    expect(service.linkedUsers(LinkStatus.disetujui), isEmpty);
-
-    // Pasien menyetujui
-    await service.logout();
-    await service.login('ani@test.com', 'rahasia');
-    await service.approve(service.linkedUsers(LinkStatus.menunggu).single);
-
-    // Sekarang keluarga bisa melihat pasien
-    await service.logout();
-    await service.login('bayu@test.com', 'rahasia');
-    expect(service.linkedUsers(LinkStatus.disetujui).single.name, 'Ibu Ani');
+    expect(AppUser.fromRow({'id': 'x', 'name': 'Petugas', 'email': 'k@x', 'role': 'klinik'}).role, Role.klinik);
   });
 
-  test('email yang sudah terdaftar ditolak', () async {
-    final service = AccountService();
-    await service.init();
-    final error = await service.register(
-      name: 'Siti',
-      email: 'pasien@demo.com',
-      password: 'rahasia',
-      role: Role.pasien,
+  test('tautan keluarga dari Supabase terbaca', () {
+    final link = FamilyLink.fromRow({'patient_id': 'p', 'family_id': 'f', 'status': 'disetujui'});
+    expect(link.status, LinkStatus.disetujui);
+    expect(link.otherSide('f'), 'p');
+    expect(FamilyLink.fromRow(link.toJson()).familyId, 'f');
+  });
+
+  test('kesalahan Supabase Auth diterjemahkan', () {
+    expect(
+      AccountService.authMessage(const AuthException('Invalid login credentials', code: 'invalid_credentials')),
+      'Email atau kata sandi salah',
     );
-    expect(error, isNotNull);
+    expect(
+      AccountService.authMessage(const AuthException('User already registered', code: 'user_already_exists')),
+      'Email ini sudah terdaftar',
+    );
+    expect(AccountService.authMessage(AuthRetryableFetchException()), AccountService.offlineMessage);
   });
 }

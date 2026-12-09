@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 
-import '../../data/sample_data.dart';
 import '../../models/app_user.dart';
+import '../../models/dose_log.dart';
 import '../../models/health_record.dart';
 import '../../services/account_service.dart';
 import '../../services/control_service.dart';
+import '../../services/dose_log_service.dart';
 import '../../services/health_record_service.dart';
 import '../../services/medication_schedule_service.dart';
 import '../../services/medicine_stock_service.dart';
@@ -14,52 +15,29 @@ import '../../widgets/common.dart';
 import '../../widgets/health_widgets.dart';
 import '../../widgets/stock_widgets.dart';
 import '../control/control_page.dart';
+import '../dose/dose_actions.dart';
 import '../health/health_records_page.dart';
 import '../medication/medication_schedule_page.dart';
 import '../reminder/reminder_page.dart';
 import '../stock/medicine_stock_page.dart';
 
 /// Dashboard pasien. Huruf dan tombol dibuat besar agar nyaman untuk lansia.
-class PatientHomePage extends StatefulWidget {
+class PatientHomePage extends StatelessWidget {
   const PatientHomePage({super.key, required this.onOpenFamily});
 
   final VoidCallback onOpenFamily;
 
   @override
-  State<PatientHomePage> createState() => _PatientHomePageState();
-}
-
-class _PatientHomePageState extends State<PatientHomePage> {
-  // Jadwal hari ini sudah asli dari D2. Status minum masih disimpan sementara
-  // di layar ini (hilang saat aplikasi ditutup) sampai fitur catat minum (D4)
-  // selesai. Kuncinya doseKey, sama dengan kunci pengingat D3.
-  final _statuses = <String, DoseStatus>{};
-
-  List<Dose> _todayDoses(String patientId) => [
-    for (final scheduled in medicationSchedules.dosesOn(patientId, DateTime.now()))
-      Dose(scheduled, _statuses[scheduled.doseKey] ?? DoseStatus.belum),
-  ];
-
-  void markTaken(Dose dose) {
-    setState(() => _statuses[dose.doseKey] = DoseStatus.sudah);
-    showMessage(context, 'Tercatat. Terima kasih sudah minum obat 💜');
-  }
-
-  void postpone() {
-    showMessage(context, 'Baik, nanti diingatkan lagi 30 menit lagi');
-  }
-
-  @override
   Widget build(BuildContext context) {
     final user = accounts.currentUser!;
 
-    // Dibangun ulang setiap jadwal obat, jadwal kontrol, catatan kesehatan,
-    // atau stok berubah.
+    // Dibangun ulang setiap jadwal obat, catatan minum, jadwal kontrol,
+    // catatan kesehatan, atau stok berubah.
     return ListenableBuilder(
-      listenable: Listenable.merge([medicationSchedules, controls, healthRecords, medicineStocks]),
+      listenable: Listenable.merge([medicationSchedules, doseLogs, controls, healthRecords, medicineStocks]),
       builder: (context, _) {
-        final doses = _todayDoses(user.id);
-        final nextDose = doses.where((d) => d.status == DoseStatus.belum).firstOrNull;
+        final doses = doseLogs.dosesOn(user.id, DateTime.now());
+        final nextDose = doses.where((d) => d.status.isOpen).firstOrNull;
         final taken = doses.where((d) => d.status == DoseStatus.sudah).length;
         final nextControl = controls.nextOf(user.id);
         final stockSummaries = medicineStocks.summariesOf(user.id);
@@ -81,8 +59,8 @@ class _PatientHomePageState extends State<PatientHomePage> {
                 _NextDoseCard(
                   dose: nextDose,
                   hasDoses: doses.isNotEmpty,
-                  onTaken: () => markTaken(nextDose!),
-                  onPostpone: postpone,
+                  allTaken: doses.isNotEmpty && taken == doses.length,
+                  onAnswer: (status) => answerDose(context, nextDose!, status),
                   onOpenSchedule: () => openMedicationSchedule(context, user),
                 ),
                 if (doses.isNotEmpty) ...[
@@ -105,13 +83,13 @@ class _PatientHomePageState extends State<PatientHomePage> {
                   ),
                 ],
                 const SectionTitle('Menu'),
-                _MenuGrid(patient: user, onOpenFamily: widget.onOpenFamily),
+                _MenuGrid(patient: user, onOpenFamily: onOpenFamily),
                 SectionTitle(
                   'Jadwal hari ini',
                   action: 'Atur jadwal',
                   onAction: () => openMedicationSchedule(context, user),
                 ),
-                TodayDosesCard(doses: doses),
+                TodayDosesCard(doses: doses, onTapDose: (dose) => showDoseSheet(context, dose)),
                 SectionTitle(
                   'Kesehatan terakhir',
                   action: 'Catat',
@@ -152,8 +130,8 @@ class _NextDoseCard extends StatelessWidget {
   const _NextDoseCard({
     required this.dose,
     required this.hasDoses,
-    required this.onTaken,
-    required this.onPostpone,
+    required this.allTaken,
+    required this.onAnswer,
     required this.onOpenSchedule,
   });
 
@@ -161,8 +139,10 @@ class _NextDoseCard extends StatelessWidget {
 
   /// False jika hari ini tidak ada jadwal obat sama sekali.
   final bool hasDoses;
-  final VoidCallback onTaken;
-  final VoidCallback onPostpone;
+
+  /// True jika semua dosis hari ini sudah diminum.
+  final bool allTaken;
+  final ValueChanged<DoseStatus> onAnswer;
   final VoidCallback onOpenSchedule;
 
   @override
@@ -196,14 +176,20 @@ class _NextDoseCard extends StatelessWidget {
             child: !hasDoses
                 ? _NoScheduleContent(onOpenSchedule: onOpenSchedule)
                 : dose == null
-                ? const Row(
+                ? Row(
                     children: [
-                      Icon(Icons.celebration_rounded, color: Colors.white, size: 40),
-                      SizedBox(width: 16),
+                      Icon(
+                        allTaken ? Icons.celebration_rounded : Icons.task_alt_rounded,
+                        color: Colors.white,
+                        size: 40,
+                      ),
+                      const SizedBox(width: 16),
                       Expanded(
                         child: Text(
-                          'Semua obat hari ini sudah diminum. Hebat!',
-                          style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700),
+                          allTaken
+                              ? 'Semua obat hari ini sudah diminum. Hebat!'
+                              : 'Tidak ada obat yang menunggu lagi hari ini.',
+                          style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w700),
                         ),
                       ),
                     ],
@@ -222,9 +208,13 @@ class _NextDoseCard extends StatelessWidget {
                             child: const Icon(Icons.alarm_rounded, color: Colors.white, size: 20),
                           ),
                           const SizedBox(width: 10),
-                          Text(
-                            'Obat berikutnya · ${dose.time}',
-                            style: const TextStyle(color: white70, fontSize: 15, fontWeight: FontWeight.w600),
+                          Expanded(
+                            child: Text(
+                              dose.status == DoseStatus.ditunda
+                                  ? 'Ditunda · ${dose.time}'
+                                  : 'Obat berikutnya · ${dose.time}',
+                              style: const TextStyle(color: white70, fontSize: 15, fontWeight: FontWeight.w600),
+                            ),
                           ),
                         ],
                       ),
@@ -239,35 +229,23 @@ class _NextDoseCard extends StatelessWidget {
                         style: const TextStyle(color: white70, fontSize: 16),
                       ),
                       const SizedBox(height: 20),
+                      FilledButton.icon(
+                        onPressed: () => onAnswer(DoseStatus.sudah),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppColors.primary,
+                        ),
+                        icon: const Icon(Icons.check_rounded),
+                        label: const Text('Sudah minum'),
+                      ),
+                      const SizedBox(height: 10),
                       Row(
                         children: [
-                          Expanded(
-                            flex: 3,
-                            child: FilledButton.icon(
-                              onPressed: onTaken,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: AppColors.primary,
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                              ),
-                              icon: const Icon(Icons.check_rounded),
-                              label: const Text('Sudah minum'),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            flex: 2,
-                            child: OutlinedButton(
-                              onPressed: onPostpone,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                backgroundColor: Colors.white.withValues(alpha: 0.12),
-                                side: const BorderSide(color: Colors.white54, width: 1.5),
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                              ),
-                              child: const Text('Tunda'),
-                            ),
-                          ),
+                          if (dose.isDue) ...[
+                            Expanded(child: _GhostButton('Tunda', () => onAnswer(DoseStatus.ditunda))),
+                            const SizedBox(width: 10),
+                          ],
+                          Expanded(child: _GhostButton('Lewati', () => onAnswer(DoseStatus.dilewati))),
                         ],
                       ),
                     ],
@@ -275,6 +253,28 @@ class _NextDoseCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Tombol transparan bergaris putih di atas kartu ungu.
+class _GhostButton extends StatelessWidget {
+  const _GhostButton(this.label, this.onPressed);
+
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton(
+      onPressed: onPressed,
+      style: OutlinedButton.styleFrom(
+        foregroundColor: Colors.white,
+        backgroundColor: Colors.white.withValues(alpha: 0.12),
+        side: const BorderSide(color: Colors.white54, width: 1.5),
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+      ),
+      child: Text(label),
     );
   }
 }

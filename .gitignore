@@ -49,3 +49,6 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Kunci Supabase lokal (salin dari .env.example)
+.env

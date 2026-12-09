@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/demo_ids.dart';
 import '../models/health_record.dart';
 
 /// Menyimpan catatan tensi, gula darah, dan keluhan (fitur D7).
@@ -71,25 +72,25 @@ class HealthRecordService extends ChangeNotifier {
       for (var i = 0; i < sitiTensi.length; i++)
         HealthRecord(
           id: 'r-siti-t$i',
-          patientId: 'siti',
+          patientId: DemoIds.siti,
           type: RecordType.tensi,
           time: at(6 - i, 7, 15),
           systolic: sitiTensi[i].$1,
           diastolic: sitiTensi[i].$2,
         ),
-      HealthRecord(id: 'r-siti-g1', patientId: 'siti', type: RecordType.gulaDarah,
+      HealthRecord(id: 'r-siti-g1', patientId: DemoIds.siti, type: RecordType.gulaDarah,
           time: at(5, 6, 30), sugar: 115, note: 'Gula darah puasa'),
-      HealthRecord(id: 'r-siti-g2', patientId: 'siti', type: RecordType.gulaDarah,
+      HealthRecord(id: 'r-siti-g2', patientId: DemoIds.siti, type: RecordType.gulaDarah,
           time: at(0, 6, 30), sugar: 120, note: 'Gula darah puasa'),
-      HealthRecord(id: 'r-siti-k1', patientId: 'siti', type: RecordType.keluhan,
+      HealthRecord(id: 'r-siti-k1', patientId: DemoIds.siti, type: RecordType.keluhan,
           time: at(3, 8), note: 'Agak pusing setelah bangun tidur'),
-      HealthRecord(id: 'r-siti-k2', patientId: 'siti', type: RecordType.keluhan,
+      HealthRecord(id: 'r-siti-k2', patientId: DemoIds.siti, type: RecordType.keluhan,
           time: at(1, 17, 30), note: 'Kaki sedikit bengkak di sore hari'),
-      HealthRecord(id: 'r-budi-t1', patientId: 'budi', type: RecordType.tensi,
+      HealthRecord(id: 'r-budi-t1', patientId: DemoIds.budi, type: RecordType.tensi,
           time: at(2, 7), systolic: 128, diastolic: 82),
-      HealthRecord(id: 'r-budi-t2', patientId: 'budi', type: RecordType.tensi,
+      HealthRecord(id: 'r-budi-t2', patientId: DemoIds.budi, type: RecordType.tensi,
           time: at(0, 7), systolic: 125, diastolic: 80),
-      HealthRecord(id: 'r-budi-g1', patientId: 'budi', type: RecordType.gulaDarah,
+      HealthRecord(id: 'r-budi-g1', patientId: DemoIds.budi, type: RecordType.gulaDarah,
           time: at(1, 12, 30), sugar: 182, note: 'Dua jam setelah makan siang'),
     ];
   }

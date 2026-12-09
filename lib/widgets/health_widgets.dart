@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../data/sample_data.dart';
 import '../models/control_visit.dart';
+import '../models/dose_log.dart';
 import '../models/health_record.dart';
 import '../theme.dart';
 import '../utils.dart';
@@ -10,7 +10,15 @@ import 'medication_widgets.dart';
 
 /// Widget yang dipakai di dashboard pasien dan keluarga.
 
-// ---------------- Obat hari ini (jadwal D2, status menunggu D4) ----------------
+// ---------------- Obat hari ini (jadwal D2, status D4) ----------------
+
+Color doseStatusColor(DoseStatus status) => switch (status) {
+      DoseStatus.sudah => AppColors.green,
+      DoseStatus.belum => AppColors.textSoft,
+      DoseStatus.ditunda => AppColors.orange,
+      DoseStatus.dilewati => AppColors.blue,
+      DoseStatus.terlewat => AppColors.red,
+    };
 
 class DoseStatusChip extends StatelessWidget {
   const DoseStatusChip(this.status, {super.key});
@@ -18,20 +26,16 @@ class DoseStatusChip extends StatelessWidget {
   final DoseStatus status;
 
   @override
-  Widget build(BuildContext context) {
-    return switch (status) {
-      DoseStatus.sudah => const StatusChip('Sudah', color: AppColors.green),
-      DoseStatus.belum => const StatusChip('Belum', color: AppColors.textSoft),
-      DoseStatus.terlewat => const StatusChip('Terlewat', color: AppColors.red),
-    };
-  }
+  Widget build(BuildContext context) => StatusChip(status.label, color: doseStatusColor(status));
 }
 
-/// Daftar dosis obat hari ini.
+/// Daftar dosis obat hari ini. Jika [onTapDose] diisi (mode pasien), setiap
+/// baris bisa diketuk untuk mencatat minum.
 class TodayDosesCard extends StatelessWidget {
-  const TodayDosesCard({super.key, required this.doses});
+  const TodayDosesCard({super.key, required this.doses, this.onTapDose});
 
   final List<Dose> doses;
+  final ValueChanged<Dose>? onTapDose;
 
   @override
   Widget build(BuildContext context) {
@@ -47,46 +51,53 @@ class TodayDosesCard extends StatelessWidget {
       child: Column(
         children: [
           for (final dose in doses)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 52,
-                    child: Text(
-                      dose.time,
-                      maxLines: 1,
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+            InkWell(
+              onTap: onTapDose == null ? null : () => onTapDose!(dose),
+              borderRadius: BorderRadius.circular(14),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 52,
+                      child: Text(
+                        dose.time,
+                        maxLines: 1,
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                      ),
                     ),
-                  ),
-                  SoftIcon(
-                    Icons.medication_rounded,
-                    color: medicineColor(dose.schedule.medicineId),
-                    size: 38,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          dose.schedule.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                        ),
-                        Text(
-                          '${dose.schedule.doseLabel} · ${dose.schedule.instructionLabel}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: AppColors.textSoft, fontSize: 12.5),
-                        ),
-                      ],
+                    SoftIcon(
+                      Icons.medication_rounded,
+                      color: medicineColor(dose.schedule.medicineId),
+                      size: 38,
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  DoseStatusChip(dose.status),
-                ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            dose.schedule.displayName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                          ),
+                          Text(
+                            dose.note ?? '${dose.schedule.doseLabel} · ${dose.schedule.instructionLabel}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: dose.note == null ? AppColors.textSoft : doseStatusColor(dose.status),
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    DoseStatusChip(dose.status),
+                  ],
+                ),
               ),
             ),
         ],

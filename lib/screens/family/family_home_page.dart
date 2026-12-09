@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../data/sample_data.dart';
 import '../../models/app_user.dart';
+import '../../models/dose_log.dart';
 import '../../models/family_link.dart';
 import '../../models/health_record.dart';
 import '../../services/account_service.dart';
 import '../../services/control_service.dart';
+import '../../services/dose_log_service.dart';
 import '../../services/health_record_service.dart';
 import '../../services/medication_schedule_service.dart';
 import '../../services/medicine_stock_service.dart';
@@ -34,7 +36,7 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: Listenable.merge([accounts, medicationSchedules, controls, healthRecords, medicineStocks]),
+      listenable: Listenable.merge([accounts, medicationSchedules, doseLogs, controls, healthRecords, medicineStocks]),
       builder: (context, _) {
         final me = accounts.currentUser!;
         final patients = accounts.linkedUsers(LinkStatus.disetujui);
@@ -42,6 +44,8 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
         final patient = patients.where((p) => p.id == selectedId).firstOrNull ?? patients.firstOrNull;
         final nextControl = patient == null ? null : controls.nextOf(patient.id);
         final lastComplaint = patient == null ? null : healthRecords.latestOf(patient.id, RecordType.keluhan);
+        final todayDoses = patient == null ? <Dose>[] : doseLogs.dosesOn(patient.id, DateTime.now());
+        final missed = todayDoses.where((dose) => dose.status == DoseStatus.terlewat).toList();
 
         return PageBackground(
           child: SafeArea(
@@ -71,6 +75,10 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
                   _PatientHeroCard(patient: patient),
                   const SizedBox(height: 16),
                   _AiSummaryBanner(patient: patient),
+                  if (missed.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    _MissedDoseBanner(patientName: patient.shortName, missed: missed),
+                  ],
                   if (nextControl != null && nextControl.needsReferralReminder) ...[
                     const SizedBox(height: 12),
                     ControlReminderBanner(
@@ -84,15 +92,10 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
                     action: 'Jadwal obat',
                     onAction: () => openMedicationSchedule(context, patient, readOnly: true),
                   ),
-                  // Jadwal dari D2. Status sudah/terlewat menunggu fitur D4.
-                  TodayDosesCard(
-                    doses: [
-                      for (final scheduled in medicationSchedules.dosesOn(patient.id, DateTime.now()))
-                        Dose(scheduled),
-                    ],
-                  ),
+                  // Jadwal dari D2, status dari catatan minum pasien (D4).
+                  TodayDosesCard(doses: todayDoses),
                   const SectionTitle('Riwayat 7 hari'),
-                  const _WeekHistoryCard(),
+                  _WeekHistoryCard(patientId: patient.id),
                   SectionTitle(
                     'Catatan kesehatan',
                     action: 'Lihat semua',
@@ -322,7 +325,12 @@ class _PatientHeroCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: _Stat(Icons.check_circle_rounded, AppColors.green, SampleData.adherence, 'Kepatuhan'),
+                      child: _Stat(
+                        Icons.check_circle_rounded,
+                        AppColors.green,
+                        doseLogs.adherenceOf(patient.id).label,
+                        'Kepatuhan',
+                      ),
                     ),
                     Expanded(
                       child: _Stat(Icons.medication_rounded, AppColors.primary, lowestStockText, 'Stok terendah'),
@@ -451,7 +459,7 @@ void showAiSummary(BuildContext context, AppUser patient) {
             ),
             const SizedBox(height: 20),
             Text(
-              SampleData.weeklySummary(patient.shortName),
+              SampleData.weeklySummary(patient.shortName, doseLogs.adherenceOf(patient.id)),
               style: const TextStyle(fontSize: 15.5, height: 1.6),
             ),
             const SizedBox(height: 20),
@@ -490,31 +498,39 @@ void showAiSummary(BuildContext context, AppUser patient) {
   );
 }
 
-/// Tujuh lingkaran berwarna untuk riwayat minum obat seminggu.
+/// Tujuh lingkaran berwarna untuk riwayat minum obat seminggu (data D4).
 class _WeekHistoryCard extends StatelessWidget {
-  const _WeekHistoryCard();
+  const _WeekHistoryCard({required this.patientId});
+
+  final String patientId;
 
   @override
   Widget build(BuildContext context) {
-    final days = SampleData.lastSevenDays;
+    final now = DateTime.now();
+    final days = [for (var i = 6; i >= 0; i--) DateTime(now.year, now.month, now.day - i)];
     return AppCard(
       child: Column(
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              for (var i = 0; i < 7; i++) _DayDot(day: days[i], result: SampleData.weekResults[i]),
+              for (final day in days)
+                _DayDot(
+                  day: shortDay(day),
+                  result: doseLogs.dayResultOf(patientId, day, now: now),
+                ),
             ],
           ),
           const SizedBox(height: 18),
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          const Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 16,
+            runSpacing: 6,
             children: [
               _Legend(AppColors.green, 'Lengkap'),
-              SizedBox(width: 16),
               _Legend(AppColors.orange, 'Sebagian'),
-              SizedBox(width: 16),
               _Legend(AppColors.red, 'Terlewat'),
+              _Legend(AppColors.textSoft, 'Belum ada'),
             ],
           ),
         ],
@@ -535,6 +551,7 @@ class _DayDot extends StatelessWidget {
       DayResult.lengkap => (AppColors.green, Icons.check_rounded),
       DayResult.sebagian => (AppColors.orange, Icons.remove_rounded),
       DayResult.terlewat => (AppColors.red, Icons.close_rounded),
+      DayResult.kosong => (AppColors.textSoft, Icons.more_horiz_rounded),
     };
     return Column(
       children: [
@@ -545,7 +562,10 @@ class _DayDot extends StatelessWidget {
           child: Icon(icon, color: color, size: 18),
         ),
         const SizedBox(height: 6),
-        Text(day, style: const TextStyle(fontSize: 12, color: AppColors.textSoft, fontWeight: FontWeight.w600)),
+        Text(
+          day,
+          style: const TextStyle(fontSize: 12, color: AppColors.textSoft, fontWeight: FontWeight.w600),
+        ),
       ],
     );
   }
@@ -560,6 +580,7 @@ class _Legend extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 6),
@@ -594,6 +615,51 @@ class _ComplaintCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(record.note, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.4)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Peringatan merah jika ada dosis hari ini yang terlewat.
+/// Nanti dikirim juga sebagai notifikasi ke HP keluarga (FCM).
+class _MissedDoseBanner extends StatelessWidget {
+  const _MissedDoseBanner({required this.patientName, required this.missed});
+
+  final String patientName;
+  final List<Dose> missed;
+
+  @override
+  Widget build(BuildContext context) {
+    final names = missed.map((dose) => '${dose.schedule.medicineName} ${dose.time}').join(', ');
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.red.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.red.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.warning_amber_rounded, color: AppColors.red),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${missed.length} dosis terlewat hari ini',
+                  style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.red),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '$names. Coba hubungi $patientName untuk mengingatkan.',
+                  style: const TextStyle(height: 1.4),
+                ),
               ],
             ),
           ),

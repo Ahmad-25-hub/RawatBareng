@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../models/app_user.dart';
 import '../services/account_service.dart';
+import '../services/elderly_mode_service.dart';
+import '../services/voice_service.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -53,7 +55,7 @@ class ProfilePage extends StatelessWidget {
               child: Column(
                 children: [
                   const _MenuRow(Icons.notifications_active_rounded, 'Pengaturan notifikasi', AppColors.blue),
-                  if (isPatient) const _MenuRow(Icons.text_increase_rounded, 'Mode lansia', AppColors.orange),
+                  if (isPatient) _ElderlyModeRow(userId: user.id),
                   const _MenuRow(Icons.shield_rounded, 'Privasi & data', AppColors.green),
                   const _MenuRow(Icons.help_rounded, 'Bantuan', AppColors.pink),
                 ],
@@ -93,6 +95,43 @@ class _MenuRow extends StatelessWidget {
       leading: SoftIcon(icon, color: color, size: 40),
       title: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
       trailing: const Icon(Icons.chevron_right_rounded, color: AppColors.textSoft),
+    );
+  }
+}
+
+/// Sakelar Mode lansia (D8): huruf besar, beranda sederhana, pengingat dibacakan.
+class _ElderlyModeRow extends StatelessWidget {
+  const _ElderlyModeRow({required this.userId});
+
+  final String userId;
+
+  Future<void> toggle(BuildContext context, bool on) async {
+    await elderlyMode.setOn(userId, on);
+    if (on) {
+      await voice.speak('Mode lansia aktif. Huruf diperbesar dan pengingat bisa dibacakan.');
+    }
+    if (context.mounted) {
+      showMessage(context, on ? 'Mode lansia aktif' : 'Mode lansia dimatikan');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: elderlyMode,
+      builder: (context, _) {
+        final on = elderlyMode.isOn(userId);
+        return SwitchListTile(
+          value: on,
+          onChanged: (value) => toggle(context, value),
+          secondary: const SoftIcon(Icons.text_increase_rounded, color: AppColors.orange, size: 40),
+          title: const Text('Mode lansia', style: TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: const Text(
+            'Huruf besar, tombol lebih sedikit, pengingat dibacakan',
+            style: TextStyle(color: AppColors.textSoft, fontSize: 12.5),
+          ),
+        );
+      },
     );
   }
 }

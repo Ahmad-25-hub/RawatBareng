@@ -18,15 +18,17 @@ class FamilyLink {
   /// Orang di seberang tautan. Pasien → keluarga, keluarga → pasien.
   String otherSide(String userId) => userId == patientId ? familyId : patientId;
 
+  /// Dari satu baris tabel `family_links` di Supabase. Juga dipakai untuk
+  /// cadangan di HP.
+  factory FamilyLink.fromRow(Map<String, dynamic> row) => FamilyLink(
+        patientId: row['patient_id'] as String,
+        familyId: row['family_id'] as String,
+        status: LinkStatus.values.byName(row['status'] as String),
+      );
+
   Map<String, dynamic> toJson() => {
-        'patientId': patientId,
-        'familyId': familyId,
+        'patient_id': patientId,
+        'family_id': familyId,
         'status': status.name,
       };
-
-  factory FamilyLink.fromJson(Map<String, dynamic> json) => FamilyLink(
-        patientId: json['patientId'],
-        familyId: json['familyId'],
-        status: LinkStatus.values.byName(json['status']),
-      );
 }

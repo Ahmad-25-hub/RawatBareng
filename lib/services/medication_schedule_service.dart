@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/demo_ids.dart';
 import '../models/medication_schedule.dart';
 import '../utils.dart';
 import 'medication_schedule_source.dart';
@@ -270,7 +271,7 @@ class MedicationScheduleService extends ChangeNotifier
     return [
       MedicationSchedule(
         id: 'sch-siti-amlo',
-        patientId: 'siti',
+        patientId: DemoIds.siti,
         medicineId: 'med-amlodipin',
         medicineName: 'Amlodipin',
         strength: '5 mg',
@@ -284,7 +285,7 @@ class MedicationScheduleService extends ChangeNotifier
       ),
       MedicationSchedule(
         id: 'sch-siti-metformin',
-        patientId: 'siti',
+        patientId: DemoIds.siti,
         medicineId: 'med-metformin',
         medicineName: 'Metformin',
         strength: '500 mg',
@@ -298,7 +299,7 @@ class MedicationScheduleService extends ChangeNotifier
       ),
       MedicationSchedule(
         id: 'sch-budi-glimepirid',
-        patientId: 'budi',
+        patientId: DemoIds.budi,
         medicineId: 'med-glimepirid',
         medicineName: 'Glimepirid',
         strength: '2 mg',

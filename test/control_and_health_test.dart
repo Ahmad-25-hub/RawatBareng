@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rawat_bareng/data/demo_ids.dart';
 import 'package:rawat_bareng/models/control_visit.dart';
 import 'package:rawat_bareng/models/health_record.dart';
 import 'package:rawat_bareng/services/control_service.dart';
@@ -29,12 +30,12 @@ void main() {
     test('jadwal yang sudah selesai pindah ke riwayat', () async {
       final service = ControlService();
       await service.init();
-      final next = service.nextOf('siti')!;
-      expect(service.upcomingOf('siti'), hasLength(1));
+      final next = service.nextOf(DemoIds.siti)!;
+      expect(service.upcomingOf(DemoIds.siti), hasLength(1));
 
       await service.markDone(next);
-      expect(service.nextOf('siti'), isNull);
-      expect(service.historyOf('siti').first.id, next.id);
+      expect(service.nextOf(DemoIds.siti), isNull);
+      expect(service.historyOf(DemoIds.siti).first.id, next.id);
     });
   });
 
@@ -57,7 +58,7 @@ void main() {
       await service.init();
       final record = HealthRecord(
         id: 'baru',
-        patientId: 'siti',
+        patientId: DemoIds.siti,
         type: RecordType.tensi,
         time: DateTime.now().add(const Duration(minutes: 1)),
         systolic: 118,
@@ -65,10 +66,10 @@ void main() {
       );
 
       await service.save(record);
-      expect(service.latestOf('siti', RecordType.tensi)!.valueText, '118/78');
+      expect(service.latestOf(DemoIds.siti, RecordType.tensi)!.valueText, '118/78');
 
       await service.delete(record);
-      expect(service.latestOf('siti', RecordType.tensi)!.id, isNot('baru'));
+      expect(service.latestOf(DemoIds.siti, RecordType.tensi)!.id, isNot('baru'));
     });
   });
 }

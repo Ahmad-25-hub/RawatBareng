@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/demo_ids.dart';
 import '../models/control_visit.dart';
 import '../utils.dart';
 
@@ -77,7 +78,7 @@ class ControlService extends ChangeNotifier {
     _visits = [
       ControlVisit(
         id: 'k1',
-        patientId: 'siti',
+        patientId: DemoIds.siti,
         date: today.add(const Duration(days: 6)),
         place: 'RSUD Kota',
         doctor: 'Poli Penyakit Dalam · dr. Hendra',
@@ -85,7 +86,7 @@ class ControlService extends ChangeNotifier {
       ),
       ControlVisit(
         id: 'k2',
-        patientId: 'siti',
+        patientId: DemoIds.siti,
         date: today.subtract(const Duration(days: 24)),
         place: 'RSUD Kota',
         doctor: 'Poli Penyakit Dalam · dr. Hendra',
@@ -94,7 +95,7 @@ class ControlService extends ChangeNotifier {
       ),
       ControlVisit(
         id: 'k3',
-        patientId: 'budi',
+        patientId: DemoIds.budi,
         date: today.add(const Duration(days: 20)),
         place: 'Puskesmas Sukamaju',
         doctor: 'Poli Umum',

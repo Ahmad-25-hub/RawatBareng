@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../services/account_service.dart';
+import '../../services/elderly_mode_service.dart';
 import '../../widgets/common.dart';
 import '../profile_page.dart';
+import 'elderly_home_page.dart';
 import 'patient_family_page.dart';
 import 'patient_home_page.dart';
 
@@ -23,7 +26,13 @@ class _PatientShellState extends State<PatientShell> {
       body: IndexedStack(
         index: tab,
         children: [
-          PatientHomePage(onOpenFamily: () => setState(() => tab = 1)),
+          // Mode lansia (D8) memakai beranda yang lebih sederhana.
+          ListenableBuilder(
+            listenable: elderlyMode,
+            builder: (context, _) => elderlyMode.isOn(accounts.currentUser!.id)
+                ? const ElderlyHomePage()
+                : PatientHomePage(onOpenFamily: () => setState(() => tab = 1)),
+          ),
           const PatientFamilyPage(),
           const ProfilePage(),
         ],

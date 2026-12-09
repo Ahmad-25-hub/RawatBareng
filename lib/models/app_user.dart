@@ -1,19 +1,19 @@
-enum Role { pasien, keluarga }
+/// Peran akun. Nilainya sama dengan enum `user_role` di Supabase.
+/// Akun klinik hanya dipakai di dashboard web, tidak di aplikasi HP.
+enum Role { pasien, keluarga, klinik }
 
 class AppUser {
   AppUser({
     required this.id,
     required this.name,
     required this.email,
-    required this.password,
     required this.role,
     this.inviteCode,
   });
 
-  final String id;
+  final String id; // UUID dari Supabase Auth
   final String name;
   final String email;
-  final String password; // hanya untuk penyimpanan lokal sementara
   final Role role;
   String? inviteCode; // khusus pasien, dipakai keluarga untuk menautkan akun
 
@@ -27,21 +27,23 @@ class AppUser {
     return words.first;
   }
 
+  /// Dari satu baris tabel `profiles` di Supabase.
+  factory AppUser.fromRow(Map<String, dynamic> row) => AppUser(
+        id: row['id'] as String,
+        name: row['name'] as String,
+        email: row['email'] as String? ?? '',
+        role: Role.values.byName(row['role'] as String),
+        inviteCode: row['invite_code'] as String?,
+      );
+
+  /// Untuk cadangan di HP (dipakai saat tidak ada internet).
   Map<String, dynamic> toJson() => {
         'id': id,
         'name': name,
         'email': email,
-        'password': password,
         'role': role.name,
-        'inviteCode': inviteCode,
+        'invite_code': inviteCode,
       };
 
-  factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
-        id: json['id'],
-        name: json['name'],
-        email: json['email'],
-        password: json['password'],
-        role: Role.values.byName(json['role']),
-        inviteCode: json['inviteCode'],
-      );
+  factory AppUser.fromJson(Map<String, dynamic> json) => AppUser.fromRow(json);
 }

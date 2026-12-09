@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rawat_bareng/data/demo_ids.dart';
 import 'package:rawat_bareng/models/medication_reminder.dart';
 import 'package:rawat_bareng/models/medication_schedule.dart';
 import 'package:rawat_bareng/services/medication_reminder_service.dart';
@@ -175,7 +176,7 @@ void main() {
 
       await service.init();
       final postponed = await service.postponeDose(
-        patientId: 'siti',
+        patientId: DemoIds.siti,
         medicineId: 'med-amlodipin',
         scheduledAt: DateTime(2026, 5, 1, 7, 0),
       );
@@ -257,7 +258,7 @@ void main() {
 
         // Diminum lebih awal, sebelum jam 07.00.
         await service.cancelForTakenDose(
-          patientId: 'siti',
+          patientId: DemoIds.siti,
           medicineId: 'med-amlodipin',
           scheduledAt: DateTime(2026, 5, 1, 7, 0),
           doseRecordId: 'dose-1',
@@ -302,7 +303,7 @@ void main() {
 
       await service.init();
       await service.postponeDose(
-        patientId: 'siti',
+        patientId: DemoIds.siti,
         medicineId: 'med-amlodipin',
         scheduledAt: DateTime(2026, 5, 1, 7, 0),
       );

@@ -1,0 +1,82 @@
+-- =====================================================================
+-- RawatBareng: akun demo
+--
+-- Jalankan SETELAH semua file di supabase/migrations, lewat SQL Editor.
+-- Aman dijalankan ulang (yang sudah ada tidak diduplikasi).
+--
+-- Semua kata sandi: demo123
+--   pasien@demo.com    Ibu Siti Aminah   pasien   kode SITI24
+--   budi@demo.com      Pak Budi Santoso  pasien   kode BUDI24
+--   keluarga@demo.com  Rina Wulandari    keluarga (tertaut ke Siti & Budi)
+--   dimas@demo.com     Dimas Pratama     keluarga (masih menunggu persetujuan Siti)
+--   klinik@demo.com    Petugas Klinik    klinik   (Klinik Sehat Bersama, memantau Siti & Budi)
+--
+-- ID-nya tetap, sama dengan lib/data/demo_ids.dart, supaya data contoh di
+-- aplikasi cocok dengan akun ini.
+-- =====================================================================
+
+-- 1. Akun login (Supabase Auth). Trigger handle_new_user otomatis membuat
+--    baris di public.profiles.
+insert into auth.users (
+  instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+  confirmation_token, email_change, email_change_token_new, recovery_token
+)
+select
+  '00000000-0000-0000-0000-000000000000', u.id, 'authenticated', 'authenticated', u.email,
+  extensions.crypt('demo123', extensions.gen_salt('bf')), now(),
+  '{"provider": "email", "providers": ["email"]}',
+  jsonb_build_object('name', u.name, 'role', u.role),
+  now(), now(), '', '', '', ''
+from (values
+  ('00000000-0000-4000-8000-000000000001'::uuid, 'pasien@demo.com',   'Ibu Siti Aminah',  'pasien'),
+  ('00000000-0000-4000-8000-000000000002'::uuid, 'budi@demo.com',     'Pak Budi Santoso', 'pasien'),
+  ('00000000-0000-4000-8000-000000000003'::uuid, 'keluarga@demo.com', 'Rina Wulandari',   'keluarga'),
+  ('00000000-0000-4000-8000-000000000004'::uuid, 'dimas@demo.com',    'Dimas Pratama',    'keluarga'),
+  ('00000000-0000-4000-8000-000000000005'::uuid, 'klinik@demo.com',   'Petugas Klinik',   'keluarga')
+) as u (id, email, name, role)
+on conflict (id) do nothing;
+
+insert into auth.identities (
+  id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at
+)
+select gen_random_uuid(), u.id, u.id::text,
+       jsonb_build_object('sub', u.id::text, 'email', u.email, 'email_verified', true),
+       'email', now(), now(), now()
+from auth.users u
+where u.id in (
+  '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002',
+  '00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000004',
+  '00000000-0000-4000-8000-000000000005'
+)
+and not exists (
+  select 1 from auth.identities i where i.user_id = u.id and i.provider = 'email'
+);
+
+-- 2. Kode undangan tetap supaya mudah diingat saat demo.
+update public.profiles set invite_code = 'SITI24' where id = '00000000-0000-4000-8000-000000000001';
+update public.profiles set invite_code = 'BUDI24' where id = '00000000-0000-4000-8000-000000000002';
+
+-- 3. Tautan keluarga.
+insert into public.family_links (patient_id, family_id, status) values
+  ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', 'disetujui'),
+  ('00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000003', 'disetujui'),
+  ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000004', 'menunggu')
+on conflict do nothing;
+
+-- 4. Klinik demo beserta petugas dan pasiennya.
+insert into public.clinics (id, name, address) values
+  ('00000000-0000-4000-8000-0000000000c1', 'Klinik Sehat Bersama', 'Jl. Contoh No. 1')
+on conflict do nothing;
+
+update public.profiles set role = 'klinik', invite_code = null
+where id = '00000000-0000-4000-8000-000000000005';
+
+insert into public.clinic_members (clinic_id, user_id) values
+  ('00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-000000000005')
+on conflict do nothing;
+
+insert into public.clinic_patients (clinic_id, patient_id, status, requested_by, approved_at) values
+  ('00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-000000000001', 'disetujui', '00000000-0000-4000-8000-000000000005', now()),
+  ('00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-000000000002', 'disetujui', '00000000-0000-4000-8000-000000000005', now())
+on conflict do nothing;

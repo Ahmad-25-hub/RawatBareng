@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../data/demo_ids.dart';
 import '../models/medication_schedule.dart';
 import '../models/medicine_stock.dart';
 import '../utils.dart';
@@ -417,7 +418,7 @@ class MedicineStockService extends ChangeNotifier {
     return [
       MedicineStock(
         id: 'stock-siti-med-amlodipin',
-        patientId: 'siti',
+        patientId: DemoIds.siti,
         medicineId: 'med-amlodipin',
         medicineName: 'Amlodipin',
         strength: '5 mg',
@@ -427,7 +428,7 @@ class MedicineStockService extends ChangeNotifier {
       ),
       MedicineStock(
         id: 'stock-siti-med-metformin',
-        patientId: 'siti',
+        patientId: DemoIds.siti,
         medicineId: 'med-metformin',
         medicineName: 'Metformin',
         strength: '500 mg',
@@ -437,7 +438,7 @@ class MedicineStockService extends ChangeNotifier {
       ),
       MedicineStock(
         id: 'stock-budi-med-glimepirid',
-        patientId: 'budi',
+        patientId: DemoIds.budi,
         medicineId: 'med-glimepirid',
         medicineName: 'Glimepirid',
         strength: '2 mg',
