@@ -48,6 +48,21 @@ class DoseLog {
     status: DoseStatus.values.byName(json['status'] as String),
     time: DateTime.parse(json['time'] as String),
   );
+
+  /// Satu baris untuk tabel `dose_logs` di Supabase. Waktu dikirim dalam UTC.
+  Map<String, dynamic> toRow() => {
+    'patient_id': patientId,
+    'dose_key': doseKey,
+    'status': status.name,
+    'answered_at': time.toUtc().toIso8601String(),
+  };
+
+  factory DoseLog.fromRow(Map<String, dynamic> row) => DoseLog(
+    doseKey: row['dose_key'] as String,
+    patientId: row['patient_id'] as String,
+    status: DoseStatus.values.byName(row['status'] as String),
+    time: DateTime.parse(row['answered_at'] as String).toLocal(),
+  );
 }
 
 /// Satu dosis pada hari tertentu beserta statusnya, siap ditampilkan.

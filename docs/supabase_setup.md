@@ -6,7 +6,9 @@
    1. `supabase/migrations/20261209000000_skema_awal.sql`
    2. `supabase/migrations/20261210000000_realtime_tautan.sql`
    3. `supabase/migrations/20261211000000_realtime_jadwal_obat.sql`
-   4. `supabase/seed_demo.sql` (akun demo + jadwal obat demo, kata sandi `demo123`).
+   4. `supabase/migrations/20261212000000_lindungi_jawaban_minum.sql`
+   5. `supabase/seed_demo.sql` (akun demo, jadwal obat, riwayat minum 7 hari;
+      kata sandi `demo123`).
       Aman dijalankan ulang setiap ada data demo baru.
 2. Authentication → Sign In / Providers → Email: matikan **Confirm email**.
 3. Bagikan **Project URL** dan **publishable key** (Project Settings → API) ke anggota tim.
@@ -33,7 +35,7 @@
 |---|---|
 | D1 Akun & penautan keluarga | Supabase (`AccountService`) |
 | D2 Jadwal obat | Supabase (`MedicationScheduleService`), salinan di HP untuk offline |
-| D4 Catat minum | masih di HP |
+| D4 Catat minum | Supabase (`DoseLogService`), antrean kirim saat offline |
 | D5 Stok | masih di HP |
 | D6 Jadwal kontrol | masih di HP |
 | D7 Catatan kesehatan | masih di HP |
@@ -55,3 +57,9 @@ Contoh yang sudah jadi: D2 (`medication_schedule_service.dart` +
 memori dan salinan di HP; `useAccount()` dipanggil `main.dart` saat akun
 berganti; simpan/hapus ke server dulu, baru ke HP. Tanpa `remote` (unit
 test), service bekerja seperti dulu dengan data demo lokal.
+
+D4 (`dose_log_service.dart` + `dose_log_remote.dart`) memakai pola berbeda
+karena pasien harus bisa mencatat walau offline: jawaban disimpan di HP dulu,
+masuk antrean, lalu dikirim di latar belakang. Antrean dikirim ulang saat
+aplikasi dibuka kembali atau saat ada catatan baru. Pakai pola ini untuk data
+yang ditulis pasien sehari-hari (D7), dan pola D2 untuk data yang jarang diubah.

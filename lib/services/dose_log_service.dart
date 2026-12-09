@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -6,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../data/demo_ids.dart';
 import '../models/dose_log.dart';
 import '../models/medication_schedule.dart';
+import 'dose_log_remote.dart';
 import 'medication_schedule_service.dart';
 
 /// Menyimpan catatan minum obat pasien (fitur D4).
@@ -14,14 +16,27 @@ import 'medication_schedule_service.dart';
 /// pasien per dosis (sudah, ditunda, dilewati) beserta waktunya, lalu
 /// menghitung status, kepatuhan, dan riwayat 7 hari dari jawaban itu.
 ///
-/// Sementara disimpan di HP memakai shared_preferences, sama seperti fitur
-/// lain. Nanti bisa diganti Supabase tanpa mengubah layar.
+/// Jika [remote] diisi (di aplikasi: Supabase), jawaban langsung disimpan di
+/// HP lalu dikirim ke server di latar belakang. Jawaban yang belum terkirim
+/// (misalnya saat offline) disimpan di antrean dan dikirim ulang nanti, jadi
+/// pasien tidak pernah menunggu internet saat menekan "Sudah minum".
+/// Tanpa [remote] (unit test), catatan hanya disimpan di HP dan diisi demo.
 class DoseLogService extends ChangeNotifier {
-  DoseLogService({MedicationScheduleService? schedules, DateTime Function()? clock})
+  DoseLogService({MedicationScheduleService? schedules, DateTime Function()? clock, this._remote})
     : _schedules = schedules ?? medicationSchedules,
       _clock = clock ?? DateTime.now;
 
   static const storageKey = 'dose_logs_v1';
+
+  /// Jawaban yang belum terkirim ke server.
+  static const pendingKey = 'dose_logs_pending_v1';
+
+  /// Akun pemilik salinan catatan di HP.
+  static const ownerKey = 'dose_logs_owner_v1';
+
+  /// Riwayat yang diambil dari server. Cukup untuk riwayat 7 hari dan
+  /// kepatuhan bulanan.
+  static const historyDays = 35;
 
   /// Dosis yang belum dijawab sampai 1 jam setelah jamnya (atau 1 jam setelah
   /// ditunda) dianggap terlewat. Pengingat kedua D3 berbunyi di menit ke-30,
@@ -31,27 +46,105 @@ class DoseLogService extends ChangeNotifier {
   final MedicationScheduleService _schedules;
   final DateTime Function() _clock;
 
+  final DoseLogRemote? _remote;
+
   late SharedPreferences _prefs;
 
   /// Kunci map adalah doseKey.
   final _logs = <String, DoseLog>{};
 
+  /// Jawaban yang belum terkirim ke server. Kunci map adalah doseKey.
+  final _pending = <String, DoseLog>{};
+
+  /// Akun yang sedang masuk (hanya dipakai jika tersambung ke server).
+  String? _ownerId;
+  Future<void> Function()? _stopWatching;
+  bool _sending = false;
+
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     final saved = _prefs.getString(storageKey);
-    if (saved == null) {
+    if (saved == null && _remote == null) {
       _logs.addAll(_demoLogs());
       await _save();
       return;
     }
+    _logs.addAll(_decode(saved));
+    _pending.addAll(_decode(_prefs.getString(pendingKey)));
+  }
+
+  /// Jumlah jawaban yang belum terkirim ke server.
+  int get pendingCount => _pending.length;
+
+  // ---------------- Sinkron dengan server ----------------
+
+  /// Dipanggil saat aplikasi dibuka, saat kembali dibuka, dan setiap kali
+  /// akun berubah (lihat `main.dart`). Pola yang sama dengan jadwal obat (D2).
+  Future<void> useAccount(String? userId) async {
+    final remote = _remote;
+    if (remote == null) return;
+    if (userId == _ownerId) {
+      if (userId != null) unawaited(refresh());
+      return;
+    }
+
+    // Kirim dulu jawaban akun sebelumnya selagi masih bisa.
+    await _send();
+    await _stopWatching?.call();
+    _stopWatching = null;
+    _ownerId = userId;
+    if (_prefs.getString(ownerKey) != userId) {
+      // Catatan akun sebelumnya tidak boleh terbawa ke akun ini.
+      _logs.clear();
+      _pending.clear();
+      await _saveAndNotify();
+    }
+    if (userId == null) return;
+
+    _stopWatching = remote.watch(() => unawaited(refresh()));
+    unawaited(refresh());
+  }
+
+  /// Mengirim antrean, lalu mengambil ulang catatan dari server. Jika gagal
+  /// (misalnya tidak ada internet), salinan di HP tetap dipakai.
+  Future<void> refresh() async {
+    final remote = _remote;
+    final owner = _ownerId;
+    if (remote == null || owner == null) return;
+    await _send();
     try {
-      for (final item in jsonDecode(saved) as List<dynamic>) {
-        final log = DoseLog.fromJson(item as Map<String, dynamic>);
-        _logs[log.doseKey] = log;
-      }
+      final since = _clock().subtract(const Duration(days: historyDays));
+      final fresh = await remote.fetchSince(since);
+      if (owner != _ownerId) return; // akun sudah berganti
+      // Jawaban yang belum terkirim lebih baru daripada isi server.
+      final merged = {for (final log in fresh) log.doseKey: log, ..._pending};
+      if (_encode(merged) == _encode(_logs)) return;
+      _logs
+        ..clear()
+        ..addAll(merged);
+      await _saveAndNotify();
     } catch (error) {
-      // Data rusak tidak boleh membuat aplikasi gagal dibuka.
-      debugPrint('Catatan minum obat tidak terbaca: $error');
+      debugPrint('Catatan minum obat tidak bisa diambil dari server: $error');
+    }
+  }
+
+  /// Mengirim semua jawaban di antrean. Yang gagal tetap di antrean.
+  Future<void> _send() async {
+    final remote = _remote;
+    if (remote == null || _ownerId == null || _pending.isEmpty || _sending) return;
+    _sending = true;
+    final batch = Map.of(_pending);
+    try {
+      await remote.upsert(batch.values.toList());
+      // Jawaban yang diubah lagi selama pengiriman tetap di antrean.
+      batch.forEach((key, log) {
+        if (identical(_pending[key], log)) _pending.remove(key);
+      });
+      await _save();
+    } catch (error) {
+      debugPrint('Catatan minum obat belum terkirim, dicoba lagi nanti: $error');
+    } finally {
+      _sending = false;
     }
   }
 
@@ -115,27 +208,37 @@ class DoseLogService extends ChangeNotifier {
   // ---------------- Menyimpan ----------------
 
   /// Mencatat jawaban pasien (sudah, ditunda, atau dilewati) dengan waktu sekarang.
-  Future<void> record(ScheduledDose dose, DoseStatus status) async {
-    _logs[dose.doseKey] = DoseLog(
+  Future<void> record(ScheduledDose dose, DoseStatus status) => _put(
+    DoseLog(
       doseKey: dose.doseKey,
       patientId: dose.schedule.patientId,
       status: status,
       time: _clock(),
-    );
-    await _saveAndNotify();
-  }
+    ),
+  );
 
   /// Dipanggil saat pengingat D3 tidak dijawab sampai pengingat kedua.
   /// Jawaban pasien yang sudah ada tidak ditimpa.
   Future<void> markMissed(String doseKey, String patientId) async {
     if (_logs[doseKey]?.status.isFinal ?? false) return;
-    _logs[doseKey] = DoseLog(
-      doseKey: doseKey,
-      patientId: patientId,
-      status: DoseStatus.terlewat,
-      time: _clock(),
+    await _put(
+      DoseLog(
+        doseKey: doseKey,
+        patientId: patientId,
+        status: DoseStatus.terlewat,
+        time: _clock(),
+      ),
     );
+  }
+
+  /// Menyimpan di HP dulu supaya layar langsung berubah, lalu mengirim ke
+  /// server tanpa ditunggu. Hanya catatan milik akun sendiri yang dikirim.
+  Future<void> _put(DoseLog log) async {
+    _logs[log.doseKey] = log;
+    final sync = _remote != null && log.patientId == _ownerId;
+    if (sync) _pending[log.doseKey] = log;
     await _saveAndNotify();
+    if (sync) unawaited(_send());
   }
 
   Future<void> _saveAndNotify() async {
@@ -143,8 +246,37 @@ class DoseLogService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _save() =>
-      _prefs.setString(storageKey, jsonEncode([for (final log in _logs.values) log.toJson()]));
+  Future<void> _save() async {
+    await _prefs.setString(storageKey, _encode(_logs));
+    await _prefs.setString(pendingKey, _encode(_pending));
+    final owner = _ownerId;
+    if (owner == null) {
+      await _prefs.remove(ownerKey);
+    } else {
+      await _prefs.setString(ownerKey, owner);
+    }
+  }
+
+  /// Urutan tetap (menurut doseKey) supaya dua isi yang sama bisa dibandingkan.
+  static String _encode(Map<String, DoseLog> logs) {
+    final keys = logs.keys.toList()..sort();
+    return jsonEncode([for (final key in keys) logs[key]!.toJson()]);
+  }
+
+  static Map<String, DoseLog> _decode(String? saved) {
+    if (saved == null) return {};
+    try {
+      final logs = [
+        for (final item in jsonDecode(saved) as List<dynamic>)
+          DoseLog.fromJson(item as Map<String, dynamic>),
+      ];
+      return {for (final log in logs) log.doseKey: log};
+    } catch (error) {
+      // Data rusak tidak boleh membuat aplikasi gagal dibuka.
+      debugPrint('Catatan minum obat tidak terbaca: $error');
+      return {};
+    }
+  }
 
   // ---------------- Data demo ----------------
 
@@ -176,4 +308,4 @@ class DoseLogService extends ChangeNotifier {
 }
 
 /// Satu objek yang dipakai bersama oleh semua layar.
-final doseLogs = DoseLogService();
+final doseLogs = DoseLogService(remote: SupabaseDoseLogRemote());

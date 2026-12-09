@@ -96,3 +96,41 @@ insert into public.medication_schedules (
   ('sch-budi-glimepirid', '00000000-0000-4000-8000-000000000002', 'med-glimepirid', 'Glimepirid', '2 mg', 1, 'tablet',
    '[{"hour": 8, "minute": 0}]', current_date - 14, current_date + 30, 'Sebelum makan', 'Diminum sebelum sarapan')
 on conflict (id) do nothing;
+
+-- 6. Riwayat minum 7 hari terakhir (D4) supaya dashboard keluarga dan
+--    klinik langsung berisi. Sebagian besar diminum, sebagian dilewati, dan
+--    sebagian sengaja tidak dicatat (tampil "terlewat"). Dosis yang jamnya
+--    belum lewat 1 jam dibiarkan untuk dijawab sendiri.
+--    Jam di jadwal dianggap WIB (Asia/Jakarta), sama seperti doseKey di HP:
+--    '<id jadwal>|yyyy-mm-dd|HH:mm'.
+with doses as (
+  select
+    s.patient_id,
+    s.id || '|' || to_char(d.day, 'YYYY-MM-DD') || '|'
+         || to_char(make_time((t ->> 'hour')::int, (t ->> 'minute')::int, 0), 'HH24:MI') as dose_key,
+    (d.day + make_time((t ->> 'hour')::int, (t ->> 'minute')::int, 0)) at time zone 'Asia/Jakarta' as due_at
+  from public.medication_schedules s
+  cross join lateral (
+    select g::date as day
+    from generate_series(
+      (now() at time zone 'Asia/Jakarta')::date - 6,
+      (now() at time zone 'Asia/Jakarta')::date,
+      interval '1 day'
+    ) g
+  ) d
+  cross join jsonb_array_elements(s.times) t
+  where s.id in ('sch-siti-amlo', 'sch-siti-metformin', 'sch-budi-glimepirid')
+    and d.day between s.start_date and s.end_date
+),
+numbered as (
+  select *, row_number() over (order by due_at, dose_key) as n
+  from doses
+  where due_at + interval '1 hour' <= now()
+)
+insert into public.dose_logs (patient_id, dose_key, status, answered_at)
+select patient_id, dose_key,
+       case when n % 10 = 0 then 'dilewati'::public.dose_status else 'sudah'::public.dose_status end,
+       due_at + make_interval(mins => (2 + n % 9)::int)
+from numbered
+where n % 7 <> 0
+on conflict (patient_id, dose_key) do nothing;

@@ -39,18 +39,34 @@ Future<void> main() async {
   // menghitung perkiraan habis, dan pengingat (D3) disusun dari jadwal yang
   // sama setiap aplikasi dibuka.
   await medicationSchedules.init();
-  // Jadwal (D2) ikut berganti setiap akun masuk/keluar, dan diambil ulang
-  // dari Supabase saat tautan keluarga berubah.
-  await medicationSchedules.useAccount(accounts.currentUser?.id);
-  accounts.addListener(
-    () => unawaited(medicationSchedules.useAccount(accounts.currentUser?.id)),
-  );
   await doseLogs.init();
+  await connectAccountData();
   await medicineStocks.init();
   await medicationReminders.init();
   connectMedicationFeatures();
 
   runApp(const RawatBarengApp());
+}
+
+/// Data yang sudah di Supabase (D2 jadwal, D4 catat minum) ikut berganti
+/// setiap akun masuk/keluar, diambil ulang saat tautan keluarga berubah, dan
+/// saat aplikasi dibuka kembali (sekalian mengirim jawaban yang tertunda
+/// karena offline).
+Future<void> connectAccountData() async {
+  Future<void> useCurrentAccount() async {
+    final id = accounts.currentUser?.id;
+    await medicationSchedules.useAccount(id);
+    await doseLogs.useAccount(id);
+  }
+
+  await useCurrentAccount();
+  accounts.addListener(() => unawaited(useCurrentAccount()));
+  AppLifecycleListener(
+    onResume: () {
+      unawaited(medicationSchedules.refresh());
+      unawaited(doseLogs.refresh());
+    },
+  );
 }
 
 /// Setiap jadwal obat (D2) ditambah, diubah, atau dihapus, perkiraan stok
