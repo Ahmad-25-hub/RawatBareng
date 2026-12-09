@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+/*
+ * Token desain dashboard klinik. Warnanya sama dengan aplikasi HP
+ * (ungu RawatBareng #7C5CFC), dengan latar netral supaya data mudah dibaca.
+ */
+@theme {
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+
+  --color-primary: #7c5cfc;
+  --color-primary-dark: #5a3be6;
+  --color-primary-light: #a78bfa;
+  --color-primary-soft: #f2eeff;
+
+  --color-ink: #17142b;
+  --color-ink-soft: #4b4864;
+  --color-muted: #8b88a2;
+  --color-faint: #b4b1c6;
+
+  --color-canvas: #f1f0f7;
+  --color-sheet: #fafafc;
+  --color-line: #e9e7f1;
+  --color-line-strong: #dcd9e7;
+  --color-ghost: #efeef5;
+
+  --color-ok: #0e9f6e;
+  --color-warn: #d97706;
+  --color-danger: #e5484d;
+  --color-danger-ink: #b4262b;
+  --color-info: #3b6ff5;
+  --color-magenta: #db4f95;
+
+  --shadow-card: 0 1px 3px rgb(23 20 43 / 0.03);
+  --shadow-float: 0 16px 40px rgb(23 20 43 / 0.08), 0 1px 4px rgb(23 20 43 / 0.04);
+  --shadow-button: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 8px 20px -10px rgb(90 59 230 / 0.7);
+
+  /* Lebar layar: ≥ 760 px menu ikon, ≥ 1200 px menu lengkap. */
+  --breakpoint-rail: 47.5rem;
+  --breakpoint-wide: 75rem;
+
+  --animate-enter: enter 0.24s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  --animate-ping-soft: ping-soft 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+  --animate-drawer-in: drawer-in 0.26s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+  --animate-fade-in: fade-in 0.2s ease-out both;
+
+  @keyframes enter {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+
+  @keyframes drawer-in {
+    from {
+      transform: translateX(-100%);
+    }
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes ping-soft {
+    from {
+      transform: scale(1);
+      opacity: 0.45;
+    }
+    to {
+      transform: scale(2.3);
+      opacity: 0;
+    }
+  }
+}
+
+/* Menu samping di dalam laci (layar HP) selalu tampil lengkap. */
+@custom-variant drawer (&:where([data-drawer], [data-drawer] *));
+
+/* Layar yang cukup tinggi untuk catatan privasi di menu samping. */
+@custom-variant tall (@media (min-height: 47.5rem));
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-canvas text-ink antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  ::selection {
+    background: rgb(124 92 252 / 0.18);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}

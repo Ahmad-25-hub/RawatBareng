@@ -31,6 +31,18 @@
    (Setelan → Aplikasi → RawatBareng → Hapus data) supaya data contoh lama
    dengan ID `'siti'` diganti data contoh baru.
 
+## Dashboard web klinik
+
+Dashboard klinik dibuat dengan Next.js di folder `clinic-web/` dan memakai
+proyek Supabase yang sama. Salin `clinic-web/.env.example` menjadi
+`clinic-web/.env.local`, lalu isi dengan URL dan publishable key yang sama
+dengan `.env` aplikasi HP. Cara menjalankan dan deploy ke Vercel ada di
+`clinic-web/README.md`.
+
+Hanya akun berperan `klinik` yang terdaftar di `clinic_members` yang bisa
+masuk; akun pasien dan keluarga ditolak dan diarahkan ke aplikasi HP. Akun
+demo: `klinik@demo.com` / `demo123` (Klinik Sehat Bersama).
+
 ## Status pemindahan ke Supabase
 
 | Fitur | Status |
