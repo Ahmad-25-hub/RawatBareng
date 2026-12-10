@@ -1,8 +1,9 @@
-import type { Metadata } from "next";
-import { ComingSoonPage } from "@/components/coming-soon";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Jadwal kontrol" };
-
+/**
+ * Alamat lama menu "Jadwal kontrol". Halaman aslinya di /jadwal-kontrol
+ * sesuai dokumen; alamat ini hanya meneruskan supaya tautan lama tidak rusak.
+ */
 export default function Page() {
-  return <ComingSoonPage page="kontrol" />;
+  redirect("/jadwal-kontrol");
 }

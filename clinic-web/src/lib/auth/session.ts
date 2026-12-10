@@ -2,9 +2,11 @@ import "server-only";
 import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { createAccountRemote } from "../clinic/remote";
+import type { AppUser, Clinic } from "../clinic/types";
 import { hasSupabaseConfig } from "../config";
 import { createServerSupabase } from "../supabase/server";
 import { openClinicAccount, type ClinicAccess } from "./clinic-access";
+import { configMessage } from "./messages";
 
 /**
  * Akun petugas yang sedang membuka dashboard, beserta kliniknya.
@@ -31,4 +33,23 @@ export async function getClinicAccess(): Promise<ClinicAccess> {
   const access = await openClinicAccount(createAccountRemote(supabase), userId);
   if (access.ok || access.reason === "gagal-memuat") return access;
   redirect(`/keluar?alasan=${access.reason}`);
+}
+
+export type ClinicSession = { ok: true; user: AppUser; clinic: Clinic } | { ok: false; message: string };
+
+/**
+ * Sama seperti [getClinicAccess], tetapi tidak mengalihkan halaman.
+ * Dipakai Server Action (formulir jadwal kontrol) supaya kesalahan bisa
+ * dikembalikan sebagai pesan di formulir.
+ */
+export async function getClinicSession(): Promise<ClinicSession> {
+  if (!hasSupabaseConfig) return { ok: false, message: configMessage };
+
+  const supabase = await createServerSupabase();
+  const { data } = await supabase.auth.getClaims();
+  const userId = data?.claims?.sub;
+  if (!userId) return { ok: false, message: "Sesi sudah berakhir. Masuk lagi untuk melanjutkan." };
+
+  const access = await openClinicAccount(createAccountRemote(supabase), userId);
+  return access.ok ? access : { ok: false, message: access.message };
 }

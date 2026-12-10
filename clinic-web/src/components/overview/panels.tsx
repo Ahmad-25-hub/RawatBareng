@@ -177,7 +177,7 @@ export function AgendaPanel({ summary, className }: { summary: OverviewSummary; 
     <Panel
       title="Agenda kontrol"
       subtitle="Jadwal terdekat semua pasien"
-      action={<PanelLink href="/kontrol">Lihat agenda</PanelLink>}
+      action={<PanelLink href="/jadwal-kontrol">Lihat agenda</PanelLink>}
       className={className}
     >
       {upcoming.length === 0 ? (

@@ -13,7 +13,7 @@ export interface NavPage {
 export const NAV_PAGES: NavPage[] = [
   { href: "/", label: "Beranda", icon: LayoutDashboard, section: "Menu" },
   { href: "/pasien", label: "Pasien", icon: Users, section: "Menu" },
-  { href: "/kontrol", label: "Jadwal kontrol", icon: CalendarDays, section: "Menu" },
+  { href: "/jadwal-kontrol", label: "Jadwal kontrol", icon: CalendarDays, section: "Menu" },
   { href: "/laporan", label: "Laporan", icon: ChartColumn, section: "Lainnya", soon: true },
 ];
 

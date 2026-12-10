@@ -40,7 +40,7 @@ export function OverviewPage() {
         }
         actions={
           <>
-            <Link href="/kontrol" className={buttonClass("outline")}>
+            <Link href="/jadwal-kontrol" className={buttonClass("outline")}>
               <CalendarPlus className="size-[18px]" />
               Buat jadwal kontrol
             </Link>
@@ -109,7 +109,7 @@ function OverviewContent({ summary }: { summary: OverviewSummary }) {
           value={summary.visitsThisWeek.length}
           icon={CalendarCheck}
           tone="info"
-          href="/kontrol"
+          href="/jadwal-kontrol"
           caption={
             today > 0 ? (
               <Pill tone="info" dot>
