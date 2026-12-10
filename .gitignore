@@ -50,5 +50,8 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# Kunci Supabase lokal (salin dari .env.example)
+# Kunci Supabase lokal (salin dari .env.example). Jangan pernah di-commit.
 .env
+.env.local
+.env.*
+!.env.example
