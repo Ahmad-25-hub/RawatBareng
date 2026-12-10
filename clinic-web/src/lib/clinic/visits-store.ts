@@ -25,15 +25,20 @@ export interface AgendaState {
 /**
  * Jadwal kontrol untuk pekan yang sedang dibuka di halaman /jadwal-kontrol.
  *
- * Tanpa langganan Realtime (K7 dikerjakan terpisah): halaman memuat ulang
- * setelah formulir menyimpan perubahan, atau lewat tombol "Muat ulang".
- */export class AgendaStore {
+ * Dimuat ulang setelah formulir menyimpan perubahan, lewat tombol "Muat
+ * ulang", dan otomatis saat jadwal berubah dari HP pasien (Supabase Realtime,
+ * K7).
+ */
+export class AgendaStore {
   private state: AgendaState;
   private readonly listeners = new Set<() => void>();
   private active = false;
   private again = false;
+  private stopWatching: (() => void) | null = null;
+  private debounce: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
+    private readonly clinicId: string,
     private readonly remote: VisitsRemote,
     private readonly clock: () => Date = () => new Date(),
   ) {
@@ -53,11 +58,22 @@ export interface AgendaState {
 
   start(): Promise<void> {
     this.active = true;
+    this.stopWatching ??= this.remote.watch(this.clinicId, this.refreshSoon);
     return this.refresh();
   }
 
+  /** Beberapa perubahan yang datang berdekatan cukup dimuat sekali. */
+  private refreshSoon = () => {
+    if (this.debounce) clearTimeout(this.debounce);
+    this.debounce = setTimeout(() => void this.refresh(), 600);
+  };
+
   stop() {
     this.active = false;
+    if (this.debounce) clearTimeout(this.debounce);
+    this.debounce = null;
+    this.stopWatching?.();
+    this.stopWatching = null;
   }
 
   /** Pindah pekan lalu muat ulang. */

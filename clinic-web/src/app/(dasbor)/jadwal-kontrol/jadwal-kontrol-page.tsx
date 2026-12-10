@@ -58,7 +58,7 @@ export function JadwalKontrolPage() {
   const params = useSearchParams();
   const presetPatient = params.get("pasien") ?? "";
 
-  const [store] = useState(() => new AgendaStore(createVisitsRemote(getBrowserClient)));
+  const [store] = useState(() => new AgendaStore(clinic.id, createVisitsRemote(getBrowserClient)));
   const agenda = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getServerSnapshot);
 
   useAgendaStore(store);

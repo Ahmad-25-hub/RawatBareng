@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { watchTables } from "./realtime";
 import {
   clinicFromRow,
   doseLogFromRow,
@@ -212,22 +213,18 @@ export function createOverviewRemote(getDb: () => SupabaseClient): OverviewRemot
     },
 
     watch(clinicId, onChange) {
-      const db = getDb();
-      const channel = db
-        .channel(`dashboard-klinik-${Date.now()}`)
-        .on(
-          "postgres_changes",
-          { event: "*", schema: "public", table: "clinic_patients", filter: `clinic_id=eq.${clinicId}` },
-          onChange,
-        )
-        .on("postgres_changes", { event: "*", schema: "public", table: "control_visits" }, onChange)
-        .on("postgres_changes", { event: "*", schema: "public", table: "health_records" }, onChange)
-        .on("postgres_changes", { event: "*", schema: "public", table: "dose_logs" }, onChange)
-        .on("postgres_changes", { event: "*", schema: "public", table: "medication_schedules" }, onChange)
-        .subscribe();
-      return () => {
-        void db.removeChannel(channel);
-      };
+      return watchTables(
+        getDb(),
+        "dashboard-klinik",
+        [
+          { table: "clinic_patients", filter: `clinic_id=eq.${clinicId}` },
+          { table: "control_visits" },
+          { table: "health_records" },
+          { table: "dose_logs" },
+          { table: "medication_schedules" },
+        ],
+        onChange,
+      );
     },
   };
 }

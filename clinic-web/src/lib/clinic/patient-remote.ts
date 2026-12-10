@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { RECORD_WINDOW_DAYS } from "../constants";
 import type { PatientDetail } from "./patient";
+import { watchTables } from "./realtime";
 import { rows, withTimeout } from "./remote";
 import {
   doseLogFromRow,
@@ -24,6 +25,12 @@ import {
 export interface PatientRemote {
   /** null berarti pasien tidak tertaut ke klinik ini atau belum disetujui. */
   fetchDetail(patientId: string, clinicId: string, now: Date): Promise<PatientDetail | null>;
+  /**
+   * Memanggil [onChange] setiap data pasien ini berubah, misalnya pasien
+   * mencatat dari HP atau memutus tautan klinik (K7). Mengembalikan fungsi
+   * untuk berhenti mendengarkan.
+   */
+  watch(clinicId: string, patientId: string, onChange: () => void): () => void;
 }
 
 type Row = Record<string, unknown>;
@@ -106,6 +113,22 @@ export function createPatientRemote(getDb: () => SupabaseClient): PatientRemote 
         records: records.map<HealthRecord>(recordFromRow),
         visits: visits.map<ControlVisit>(visitFromRow),
       };
+    },
+
+    watch(clinicId, patientId, onChange) {
+      const ofPatient = `patient_id=eq.${patientId}`;
+      return watchTables(
+        getDb(),
+        "detail-pasien",
+        [
+          { table: "clinic_patients", filter: `clinic_id=eq.${clinicId}` },
+          { table: "medication_schedules", filter: ofPatient },
+          { table: "dose_logs", filter: ofPatient },
+          { table: "health_records", filter: ofPatient },
+          { table: "control_visits", filter: ofPatient },
+        ],
+        onChange,
+      );
     },
   };
 }

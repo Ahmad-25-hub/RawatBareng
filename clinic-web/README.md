@@ -96,6 +96,7 @@ src/
       agenda.ts           agenda kontrol (K5), status jadwal per hari
       patient-list.ts     baris tabel pasien, filter, dan urutan (K2)
       patient-links.ts    kode undangan, tambah dan lepas pasien (K6)
+      realtime.ts         langganan Supabase Realtime untuk pembaruan langsung (K7)
     supabase/             klien Supabase untuk browser dan server
     constants.ts          ambang peringatan (sama dengan aplikasi HP)
     time.ts               kalender dan jam Asia/Jakarta
@@ -135,4 +136,5 @@ peringatan terberat di atas, lalu jumlah bobot, lalu nama.
 | K4 | Detail pasien: ringkasan, obat & kepatuhan, catatan kesehatan, kontrol | Selesai |
 | K5 | Jadwal kontrol: agenda mingguan, buat, ubah, hapus | Selesai |
 | K6 | Tambah pasien dengan kode undangan, status menunggu/disetujui, lepas tautan (pasien menyetujui di HP: **Klinik saya**) | Selesai |
+| K7 | Pembaruan langsung (Supabase Realtime) di beranda, daftar pasien, detail pasien, dan jadwal kontrol | Selesai |
 | K8–K10 | Laporan CSV, stok obat, ringkasan AI | Placeholder (Tahap 6) |

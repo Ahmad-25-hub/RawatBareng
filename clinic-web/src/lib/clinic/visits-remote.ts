@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { watchTables } from "./realtime";
 import { rows, withTimeout } from "./remote";
 import { visitFromRow, type ControlVisit } from "./types";
 
@@ -7,6 +8,12 @@ type Row = Record<string, unknown>;
 /** Jadwal kontrol semua pasien klinik dalam satu rentang waktu. */
 export interface VisitsRemote {
   fetchRange(from: Date, to: Date): Promise<ControlVisit[]>;
+  /**
+   * Memanggil [onChange] setiap jadwal kontrol berubah, termasuk yang dibuat
+   * pasien dari HP, atau saat pasien menyetujui atau memutus klinik (K7).
+   * Mengembalikan fungsi untuk berhenti mendengarkan.
+   */
+  watch(clinicId: string, onChange: () => void): () => void;
 }
 
 export function createVisitsRemote(getDb: () => SupabaseClient): VisitsRemote {
@@ -23,6 +30,15 @@ export function createVisitsRemote(getDb: () => SupabaseClient): VisitsRemote {
         ),
       );
       return data.map(visitFromRow);
+    },
+
+    watch(clinicId, onChange) {
+      return watchTables(
+        getDb(),
+        "agenda-kontrol",
+        [{ table: "control_visits" }, { table: "clinic_patients", filter: `clinic_id=eq.${clinicId}` }],
+        onChange,
+      );
     },
   };
 }

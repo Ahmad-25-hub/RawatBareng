@@ -15,16 +15,16 @@ export interface PatientDetailState {
 const INITIAL: PatientDetailState = { loading: false, error: null, updatedAt: null, data: null };
 
 /**
- * Menyimpan data detail pasien dan memuatnya ulang saat diminta.
- *
- * Sengaja tanpa langganan Realtime: pembaruan langsung (K7) dikerjakan
- * terpisah. Struktur ini sudah siap ditambah `watch()` seperti OverviewStore.
+ * Menyimpan data detail pasien dan memuatnya ulang saat diminta, atau
+ * otomatis saat pasien mengubah datanya dari HP (Supabase Realtime, K7).
  */
 export class PatientDetailStore {
   private state = INITIAL;
   private readonly listeners = new Set<() => void>();
   private active = false;
   private again = false;
+  private stopWatching: (() => void) | null = null;
+  private debounce: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     private readonly clinicId: string,
@@ -46,8 +46,15 @@ export class PatientDetailStore {
 
   start(): Promise<void> {
     this.active = true;
+    this.stopWatching ??= this.remote.watch(this.clinicId, this.patientId, this.refreshSoon);
     return this.refresh();
   }
+
+  /** Beberapa perubahan yang datang berdekatan cukup dimuat sekali. */
+  private refreshSoon = () => {
+    if (this.debounce) clearTimeout(this.debounce);
+    this.debounce = setTimeout(() => void this.refresh(), 600);
+  };
 
   async refresh(): Promise<void> {
     if (!this.active) return;
@@ -73,6 +80,10 @@ export class PatientDetailStore {
 
   stop() {
     this.active = false;
+    if (this.debounce) clearTimeout(this.debounce);
+    this.debounce = null;
+    this.stopWatching?.();
+    this.stopWatching = null;
   }
 
   private set(patch: Partial<PatientDetailState>) {
