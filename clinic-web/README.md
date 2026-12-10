@@ -13,9 +13,13 @@ hanya melihat pasien yang sudah memberi izin.
 
 Butuh Node.js 20.9 atau lebih baru.
 
-1. Salin `.env.example` menjadi `.env.local`, lalu isi URL dan publishable key
-   Supabase. Nilainya sama dengan `SUPABASE_URL` dan
-   `SUPABASE_PUBLISHABLE_KEY` di `.env` aplikasi HP.
+1. Isi URL dan publishable key Supabase. Ada dua cara, pilih salah satu:
+   - Isi `RawatBareng/.env` (file yang sama dengan aplikasi HP) dengan
+     `SUPABASE_URL` dan `SUPABASE_PUBLISHABLE_KEY`. `next.config.ts` memetakan
+     keduanya menjadi `NEXT_PUBLIC_*` saat dev/build.
+   - Atau salin `clinic-web/.env.example` menjadi `clinic-web/.env.local` dan
+     isi `NEXT_PUBLIC_SUPABASE_URL` serta
+     `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
 2. Jalankan:
 
    ```bash
@@ -30,7 +34,7 @@ Perintah lain:
 
 | Perintah | Kegunaan |
 | --- | --- |
-| `npm test` | Unit test (Vitest): aturan login, ringkasan beranda, format tanggal |
+| `npm test` | Unit test (Vitest): aturan login, ringkasan beranda, format tanggal, kepatuhan obat, agenda kontrol |
 | `npm run lint` | Pemeriksaan ESLint |
 | `npm run typecheck` | Pemeriksaan TypeScript |
 | `npm run build` | Build produksi, sama dengan yang dijalankan Vercel |
@@ -67,13 +71,21 @@ src/
     (dasbor)/             halaman yang butuh akun klinik
       layout.tsx          memeriksa peran klinik di server
       page.tsx            beranda
-      pasien/ kontrol/ laporan/   placeholder
-      pasien/[id]/        detail pasien (placeholder K4)
-  components/             tampilan: menu, beranda, placeholder
+      pasien/             daftar pasien (versi minimum) dan detail pasien (K4)
+      jadwal-kontrol/     agenda dan formulir jadwal kontrol (K5) + Server Action
+      kontrol/            alamat lama, diteruskan ke /jadwal-kontrol
+      laporan/            placeholder
+  components/
+    pasien/               daftar pasien, tab detail, grafik tensi dan gula darah
+    jadwal/               formulir jadwal kontrol
+    shell/ overview/      kerangka dashboard dan beranda
   lib/
     auth/                 aturan login klinik dan pesan untuk pengguna
-    clinic/               tipe data, query Supabase, ringkasan beranda
+    clinic/               tipe data, query Supabase, kepatuhan, agenda, peringatan
     supabase/             klien Supabase untuk browser dan server
+    constants.ts          ambang peringatan (sama dengan aplikasi HP)
+    time.ts               kalender dan jam Asia/Jakarta
+    env.ts                pembacaan NEXT_PUBLIC_* → SUPABASE_*
 test/                     unit test (Vitest)
 ```
 
@@ -84,8 +96,8 @@ test/                     unit test (Vitest)
 | K1 | Login email dan kata sandi, khusus akun klinik | Selesai |
 | – | Kerangka menu (desktop, tablet, HP) | Selesai |
 | – | Beranda: jumlah pasien, kontrol minggu ini, catatan 7 hari, angka di luar batas, agenda kontrol (data langsung dari Supabase Realtime) | Selesai |
-| K2, K6 | Daftar pasien, tambah pasien dengan kode undangan | Placeholder (Tahap 2) |
+| K2, K6 | Daftar pasien, tambah pasien dengan kode undangan | Daftar versi minimum (pencarian + tautan detail). Tabel lengkap K2/K6 menyusul |
 | K3 | Daftar "Perlu ditindaklanjuti" | Placeholder (aturan sudah ditampilkan) |
-| K4 | Detail pasien | Placeholder (Tahap 3, tab sudah ada) |
-| K5 | Jadwal kontrol dari klinik | Placeholder (Tahap 4) |
+| K4 | Detail pasien: ringkasan, obat & kepatuhan, catatan kesehatan, kontrol | Selesai |
+| K5 | Jadwal kontrol: agenda mingguan, buat, ubah, hapus | Selesai |
 | K8–K10 | Laporan CSV, stok obat, ringkasan AI | Placeholder (Tahap 6) |

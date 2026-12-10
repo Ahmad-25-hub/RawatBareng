@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { ComingSoonPage } from "@/components/coming-soon";
+import { PatientList } from "@/components/pasien/patient-list";
 
 export const metadata: Metadata = { title: "Pasien" };
 
 export default function Page() {
-  return <ComingSoonPage page="pasien" />;
+  return <PatientList />;
 }
