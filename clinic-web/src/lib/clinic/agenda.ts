@@ -1,4 +1,4 @@
-import { VISIT_FIELD_LIMITS, VISIT_PAST_TOLERANCE_DAYS } from "../constants";
+import { VISIT_FIELD_LIMITS, VISIT_PAST_TOLERANCE_DAYS, VISIT_UNCONFIRMED_DAYS } from "../constants";
 import {
   addDay,
   dayFromKey,
@@ -33,6 +33,35 @@ export function visitStatus(visit: ControlVisit, now: Date): VisitStatus {
   if (days === 0) return "hari-ini";
   if (days < 0) return "terlewat";
   return "akan-datang";
+}
+
+// Dipakai bersama detail pasien (K4), daftar pasien (K2), dan "Perlu
+// ditindaklanjuti" (K3), supaya ketiganya menilai jadwal dengan cara yang sama:
+// per hari kalender WIB, bukan per jam. Jadwal dari HP hanya berisi tanggal
+// (jam 00.00), jadi pada hari kontrol itu sendiri jadwalnya belum "lewat".
+
+/** Jadwal yang tanggalnya sudah lewat dan belum ditandai selesai (sampai 30 hari), terbaru dulu. */
+export function unconfirmedVisits(visits: ControlVisit[], now: Date): ControlVisit[] {
+  const today = jakartaDay(now);
+  return visits
+    .filter(
+      (visit) =>
+        visitStatus(visit, now) === "terlewat" &&
+        daysBetweenDays(jakartaDay(visit.date), today) <= VISIT_UNCONFIRMED_DAYS,
+    )
+    .sort((a, b) => b.date.getTime() - a.date.getTime());
+}
+
+/** Jadwal terdekat yang belum selesai, mulai hari ini. */
+export function nextVisitOf(visits: ControlVisit[], now: Date): ControlVisit | null {
+  return (
+    visits
+      .filter((visit) => {
+        const status = visitStatus(visit, now);
+        return status === "hari-ini" || status === "akan-datang";
+      })
+      .sort((a, b) => a.date.getTime() - b.date.getTime())[0] ?? null
+  );
 }
 
 export interface AgendaDay {

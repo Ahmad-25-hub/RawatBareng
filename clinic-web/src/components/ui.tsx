@@ -36,7 +36,7 @@ export const toneSolid = (tone: Tone) => TONES[tone].solid;
 // Tombol
 // ---------------------------------------------------------------------------
 
-type ButtonVariant = "primary" | "outline" | "ghost";
+type ButtonVariant = "primary" | "outline" | "ghost" | "danger";
 type ButtonSize = "sm" | "md" | "lg";
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
@@ -45,6 +45,7 @@ const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
   outline:
     "border border-line-strong bg-white text-ink shadow-card hover:border-faint hover:bg-sheet active:translate-y-px",
   ghost: "text-ink-soft hover:bg-ink/[0.045] hover:text-ink",
+  danger: "bg-danger text-white hover:bg-danger-ink active:translate-y-px disabled:bg-danger/60",
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {

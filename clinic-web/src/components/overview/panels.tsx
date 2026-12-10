@@ -1,24 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
-import {
-  AlarmClockOff,
-  CalendarCheck,
-  CalendarX,
-  ChevronRight,
-  Clock,
-  Droplet,
-  HeartPulse,
-  Hospital,
-  Info,
-  MessageCircle,
-  TrendingDown,
-  UserPlus,
-} from "lucide-react";
+import { CalendarCheck, ChevronRight, HeartPulse, Hospital, UserPlus } from "lucide-react";
 import type { ReactNode } from "react";
 import { useClinic } from "@/components/shell/clinic-provider";
-import { Avatar, buttonClass, cn, EmptyState, IconTile, Panel, PanelLink, Pill, type Tone } from "@/components/ui";
+import { Avatar, buttonClass, cn, EmptyState, Panel, PanelLink, Pill, type Tone } from "@/components/ui";
 import type { OverviewSummary } from "@/lib/clinic/overview";
 import {
   isApproved,
@@ -244,61 +230,6 @@ function VisitRow({
 }
 
 // ---------------------------------------------------------------------------
-// Perlu ditindaklanjuti (placeholder K3)
-// ---------------------------------------------------------------------------
-
-const RULES: { icon: LucideIcon; title: string; text: string; tone: Tone }[] = [
-  { icon: TrendingDown, title: "Kepatuhan rendah", text: "Kepatuhan minum obat 7 hari di bawah 80%", tone: "warn" },
-  {
-    icon: AlarmClockOff,
-    title: "Dosis terlewat",
-    text: "Tidak dijawab sampai 1 jam, atau 2 kali berturut-turut",
-    tone: "danger",
-  },
-  { icon: HeartPulse, title: "Tensi di luar batas", text: "Tinggi mulai 140/90, rendah di bawah 90/60", tone: "danger" },
-  { icon: Droplet, title: "Gula darah", text: "Tinggi mulai 200, rendah di bawah 70 mg/dL", tone: "magenta" },
-  { icon: MessageCircle, title: "Keluhan baru", text: "Ada keluhan yang dicatat dalam 3 hari terakhir", tone: "info" },
-  {
-    icon: CalendarX,
-    title: "Kontrol belum dikonfirmasi",
-    text: "Tanggal kontrol lewat, belum ditandai selesai",
-    tone: "primary",
-  },
-];
-
-/** Pratinjau aturan peringatan K3. Daftar pasiennya dikerjakan di tahap 4. */
-export function FollowUpPreview({ className }: { className?: string }) {
-  return (
-    <Panel
-      title="Perlu ditindaklanjuti"
-      badge={
-        <Pill tone="primary" icon={Clock}>
-          Segera hadir
-        </Pill>
-      }
-      subtitle="Pasien yang memicu peringatan di bawah ini akan tampil di sini, diurutkan dari yang paling mendesak."
-      className={className}
-      bodyClassName="@container px-5 pt-4 pb-5"
-    >
-      <ul className="grid gap-3 @min-[360px]:grid-cols-2 @min-[560px]:grid-cols-3">
-        {RULES.map((rule) => (
-          <li key={rule.title} className="rounded-xl border border-line bg-sheet p-3.5">
-            <IconTile icon={rule.icon} tone={rule.tone} size={32} />
-            <p className="mt-3 text-[13.5px] font-bold">{rule.title}</p>
-            <p className="mt-1 text-[12.5px] leading-snug text-muted">{rule.text}</p>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-4 flex gap-2 text-[12.5px] leading-snug text-muted">
-        <Info className="mt-px size-4 shrink-0" />
-        Batas tensi dan gula darah sama dengan aplikasi HP, sehingga pasien, keluarga, dan klinik melihat penilaian
-        yang sama.
-      </p>
-    </Panel>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Pasien klinik
 // ---------------------------------------------------------------------------
 
@@ -321,7 +252,7 @@ export function PatientsPanel({ summary, className }: { summary: OverviewSummary
           title="Belum ada pasien"
           message="Tambahkan pasien dengan kode undangan 6 huruf dari aplikasinya."
           action={
-            <Link href="/pasien" className={buttonClass("outline", "sm")}>
+            <Link href="/pasien?tambah=1" className={buttonClass("outline", "sm")}>
               Tambah pasien
             </Link>
           }

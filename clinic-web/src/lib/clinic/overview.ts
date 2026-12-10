@@ -1,11 +1,14 @@
 import { addDays, dateOnly, isSameDay, weekStartOf } from "../format";
+import { VISIT_UNCONFIRMED_DAYS } from "../constants";
 import type { OverviewRemote } from "./remote";
 import {
   isApproved,
   recordLevel,
   type ClinicPatient,
   type ControlVisit,
+  type DoseLog,
   type HealthRecord,
+  type MedicationSchedule,
   type RecordType,
 } from "./types";
 
@@ -13,21 +16,33 @@ import {
 export interface OverviewData {
   /** Urut: yang sudah disetujui dulu, lalu menurut nama. */
   patients: ClinicPatient[];
-  /** Jadwal kontrol pasien yang disetujui, dari awal pekan ini, terdekat dulu. */
+  /**
+   * Jadwal kontrol pasien yang disetujui, terdekat dulu. Mulai 30 hari lalu
+   * (untuk jadwal yang lewat tapi belum ditandai selesai) sampai ±2 bulan ke depan.
+   */
   visits: ControlVisit[];
   /** Catatan kesehatan 7 hari terakhir, terbaru lebih dulu. */
   records: HealthRecord[];
+  /** Jadwal obat pasien yang disetujui, yang masih berlaku dalam 7 hari terakhir. */
+  schedules: MedicationSchedule[];
+  /** Jawaban minum obat 7 hari terakhir. */
+  doseLogs: DoseLog[];
 }
 
-export const EMPTY_OVERVIEW: OverviewData = { patients: [], visits: [], records: [] };
+export const EMPTY_OVERVIEW: OverviewData = { patients: [], visits: [], records: [], schedules: [], doseLogs: [] };
 
-/** Memuat pasien, jadwal kontrol (±2 bulan), dan catatan 7 hari terakhir. */
+/** Memuat pasien, jadwal kontrol, catatan kesehatan, jadwal obat, dan catatan minum 7 hari terakhir. */
 export async function loadOverview(remote: OverviewRemote, clinicId: string, now: Date): Promise<OverviewData> {
   const today = dateOnly(now);
-  const [patients, visits, records] = await Promise.all([
+  const weekAgo = addDays(today, -6);
+  const visitsFrom = addDays(today, -VISIT_UNCONFIRMED_DAYS);
+  const [patients, visits, records, schedules, doseLogs] = await Promise.all([
     remote.fetchPatients(clinicId),
-    remote.fetchVisits(weekStartOf(today), addDays(today, 61)),
-    remote.fetchRecords(addDays(today, -6)),
+    remote.fetchVisits(visitsFrom < weekStartOf(today) ? visitsFrom : weekStartOf(today), addDays(today, 61)),
+    remote.fetchRecords(weekAgo),
+    remote.fetchSchedules(weekAgo),
+    // Mundur satu hari lagi untuk dosis yang dijawab lebih awal dari jamnya.
+    remote.fetchDoseLogs(addDays(weekAgo, -1)),
   ]);
 
   // RLS sudah menyaring di server; ini hanya penjagaan tambahan supaya
@@ -40,6 +55,8 @@ export async function loadOverview(remote: OverviewRemote, clinicId: string, now
     }),
     visits: visits.filter((v) => approved.has(v.patientId)).sort((a, b) => a.date.getTime() - b.date.getTime()),
     records: records.filter((r) => approved.has(r.patientId)).sort((a, b) => b.time.getTime() - a.time.getTime()),
+    schedules: schedules.filter((s) => approved.has(s.patientId)),
+    doseLogs: doseLogs.filter((log) => approved.has(log.patientId)),
   };
 }
 

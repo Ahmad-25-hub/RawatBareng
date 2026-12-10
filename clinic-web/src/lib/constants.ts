@@ -43,6 +43,13 @@ export const MISSED_DOSE_STREAK = 2;
 /** Jumlah catatan kesehatan yang dimuat untuk tab catatan (30 hari). */
 export const RECORD_WINDOW_DAYS = ADHERENCE_WINDOWS.month;
 
+/**
+ * Jadwal kontrol yang tanggalnya lewat tapi belum ditandai selesai memicu
+ * peringatan "Kontrol belum dikonfirmasi" sampai sekian hari. Lebih lama dari
+ * itu dianggap sudah tidak relevan (beranda juga hanya memuat 30 hari ke belakang).
+ */
+export const VISIT_UNCONFIRMED_DAYS = 30;
+
 /** Jadwal kontrol baru tidak boleh dibuat untuk tanggal yang sudah lewat. */
 export const VISIT_PAST_TOLERANCE_DAYS = 0;
 

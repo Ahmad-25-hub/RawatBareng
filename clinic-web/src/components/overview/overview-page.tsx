@@ -20,7 +20,8 @@ import {
 } from "@/components/ui";
 import type { OverviewSummary } from "@/lib/clinic/overview";
 import { formatDate, greeting, shortDay, shortMonth, shortName } from "@/lib/format";
-import { AgendaPanel, FollowUpPreview, PatientsPanel, RecentRecordsPanel } from "./panels";
+import { FollowUpPanel } from "@/components/patients/follow-up-panel";
+import { AgendaPanel, PatientsPanel, RecentRecordsPanel } from "./panels";
 
 /**
  * Beranda dashboard klinik: ringkasan angka, catatan kesehatan terbaru,
@@ -44,7 +45,7 @@ export function OverviewPage() {
               <CalendarPlus className="size-[18px]" />
               Buat jadwal kontrol
             </Link>
-            <Link href="/pasien" className={buttonClass("primary")}>
+            <Link href="/pasien?tambah=1" className={buttonClass("primary")}>
               <UserPlus className="size-[18px]" />
               Tambah pasien
             </Link>
@@ -167,7 +168,7 @@ function OverviewContent({ summary }: { summary: OverviewSummary }) {
       </div>
 
       <div className="grid gap-5 @min-[1040px]:grid-cols-5">
-        <FollowUpPreview className="@min-[1040px]:col-span-3" />
+        <FollowUpPanel className="@min-[1040px]:col-span-3" />
         <PatientsPanel summary={summary} className="@min-[1040px]:col-span-2" />
       </div>
     </div>

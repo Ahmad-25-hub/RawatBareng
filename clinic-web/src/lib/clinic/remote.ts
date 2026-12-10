@@ -1,15 +1,19 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   clinicFromRow,
+  doseLogFromRow,
   patientFromRows,
   recordFromRow,
+  scheduleFromRow,
   userFromRow,
   visitFromRow,
   type AppUser,
   type Clinic,
   type ClinicPatient,
   type ControlVisit,
+  type DoseLog,
   type HealthRecord,
+  type MedicationSchedule,
 } from "./types";
 
 /**
@@ -36,6 +40,10 @@ export interface OverviewRemote {
   fetchVisits(from: Date, to: Date): Promise<ControlVisit[]>;
   /** Catatan kesehatan pasien klinik sejak [since], terbaru lebih dulu. */
   fetchRecords(since: Date): Promise<HealthRecord[]>;
+  /** Jadwal obat pasien klinik yang tanggal selesainya tidak sebelum [activeSince]. */
+  fetchSchedules(activeSince: Date): Promise<MedicationSchedule[]>;
+  /** Jawaban minum obat pasien klinik sejak [since]. */
+  fetchDoseLogs(since: Date): Promise<DoseLog[]>;
   /**
    * Memanggil [onChange] setiap ada perubahan yang tampil di dashboard
    * (Supabase Realtime). Mengembalikan fungsi untuk berhenti mendengarkan.
@@ -43,7 +51,25 @@ export interface OverviewRemote {
   watch(clinicId: string, onChange: () => void): () => void;
 }
 
+/**
+ * Menautkan dan melepas pasien (fitur K6). Persetujuan tetap di tangan
+ * pasien, lewat aplikasinya.
+ */
+export interface PatientLinkRemote {
+  /**
+   * Meminta tautan dengan kode undangan pasien (RPC `request_clinic_link`).
+   * Melempar kesalahan berpesan bahasa Indonesia jika kode salah atau pasien
+   * sudah terdaftar.
+   */
+  requestLink(clinicId: string, code: string): Promise<void>;
+  /** Menghapus tautan, baik yang masih menunggu maupun yang sudah disetujui. */
+  unlink(clinicId: string, patientId: string): Promise<void>;
+}
+
 const TIMEOUT_MS = 10_000;
+
+/** Batas baris per permintaan di Supabase (max rows bawaan). */
+const PAGE_SIZE = 1000;
 
 /** Menyerah setelah 10 detik, sama dengan aplikasi HP. */
 export function withTimeout<T>(work: PromiseLike<T>): Promise<T> {
@@ -70,6 +96,22 @@ export async function rows<T>(query: PromiseLike<{ data: T | null; error: unknow
 }
 
 type Row = Record<string, unknown>;
+
+/** Mengambil semua halaman hasil query, 1000 baris setiap kali. */
+async function allRows(page: (from: number, to: number) => PromiseLike<{ data: Row[] | null; error: unknown }>) {
+  const result: Row[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const data = await rows<Row[]>(page(from, from + PAGE_SIZE - 1));
+    result.push(...data);
+    if (data.length < PAGE_SIZE) return result;
+  }
+}
+
+/** "2026-12-09" untuk kolom bertipe date. */
+function dateText(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
 
 export function createAccountRemote(db: SupabaseClient): AccountRemote {
   return {
@@ -149,6 +191,26 @@ export function createOverviewRemote(getDb: () => SupabaseClient): OverviewRemot
       return data.map(recordFromRow);
     },
 
+    async fetchSchedules(activeSince) {
+      const data = await rows<Row[]>(
+        getDb().from("medication_schedules").select("*").gte("end_date", dateText(activeSince)).order("start_date"),
+      );
+      return data.map(scheduleFromRow);
+    },
+
+    async fetchDoseLogs(since) {
+      const data = await allRows((from, to) =>
+        getDb()
+          .from("dose_logs")
+          .select("patient_id, dose_key, status, answered_at")
+          .gte("answered_at", since.toISOString())
+          .order("answered_at")
+          .order("dose_key")
+          .range(from, to),
+      );
+      return data.map(doseLogFromRow);
+    },
+
     watch(clinicId, onChange) {
       const db = getDb();
       const channel = db
@@ -160,10 +222,25 @@ export function createOverviewRemote(getDb: () => SupabaseClient): OverviewRemot
         )
         .on("postgres_changes", { event: "*", schema: "public", table: "control_visits" }, onChange)
         .on("postgres_changes", { event: "*", schema: "public", table: "health_records" }, onChange)
+        .on("postgres_changes", { event: "*", schema: "public", table: "dose_logs" }, onChange)
+        .on("postgres_changes", { event: "*", schema: "public", table: "medication_schedules" }, onChange)
         .subscribe();
       return () => {
         void db.removeChannel(channel);
       };
+    },
+  };
+}
+
+/** Sama seperti [createOverviewRemote]: query hanya berjalan di browser. */
+export function createPatientLinkRemote(getDb: () => SupabaseClient): PatientLinkRemote {
+  return {
+    async requestLink(clinicId, code) {
+      await rows(getDb().rpc("request_clinic_link", { p_clinic: clinicId, p_code: code }));
+    },
+
+    async unlink(clinicId, patientId) {
+      await rows(getDb().from("clinic_patients").delete().eq("clinic_id", clinicId).eq("patient_id", patientId));
     },
   };
 }

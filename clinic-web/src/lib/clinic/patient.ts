@@ -11,6 +11,7 @@ import {
   type Adherence,
   type DoseState,
 } from "./adherence";
+import { nextVisitOf, unconfirmedVisits } from "./agenda";
 import type { ClinicPatient, ControlVisit, DoseLog, HealthRecord, MedicationSchedule } from "./types";
 import { patientWarnings, type PatientWarning } from "./warnings";
 
@@ -59,8 +60,9 @@ export function summarizePatient(detail: PatientDetail, now: Date): PatientSumma
 
   const visits = [...detail.visits].sort((a, b) => a.date.getTime() - b.date.getTime());
   const visitsUpcoming = visits.filter((visit) => !visit.done);
-  const overdueVisit = visitsUpcoming.find((visit) => visit.date.getTime() < now.getTime()) ?? null;
-  const nextVisit = visitsUpcoming.find((visit) => visit.date.getTime() >= now.getTime()) ?? null;
+  // Dinilai per hari (WIB), sama dengan agenda K5 dan daftar pasien K2/K3.
+  const overdueVisit = unconfirmedVisits(visits, now)[0] ?? null;
+  const nextVisit = nextVisitOf(visits, now);
 
   const summary = {
     now,

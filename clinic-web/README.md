@@ -30,11 +30,15 @@ Butuh Node.js 20.9 atau lebih baru.
 3. Buka <http://localhost:3000>, lalu masuk dengan akun demo
    `klinik@demo.com` / `demo123` (tombol **Isi otomatis** di layar masuk).
 
+Untuk mencoba **Tambah pasien**, pakai kode `DEWI24` (Ibu Dewi Lestari, belum
+tertaut ke klinik). Pasien lalu menyetujui di aplikasi HP: masuk sebagai
+`dewi@demo.com` / `demo123`, tab **Keluarga → Klinik saya → Setujui**.
+
 Perintah lain:
 
 | Perintah | Kegunaan |
 | --- | --- |
-| `npm test` | Unit test (Vitest): aturan login, ringkasan beranda, format tanggal, kepatuhan obat, agenda kontrol |
+| `npm test` | Unit test (Vitest): aturan login, ringkasan beranda, format tanggal, kepatuhan obat, agenda kontrol, daftar dan peringatan pasien, tambah dan lepas pasien |
 | `npm run lint` | Pemeriksaan ESLint |
 | `npm run typecheck` | Pemeriksaan TypeScript |
 | `npm run build` | Build produksi, sama dengan yang dijalankan Vercel |
@@ -71,23 +75,53 @@ src/
     (dasbor)/             halaman yang butuh akun klinik
       layout.tsx          memeriksa peran klinik di server
       page.tsx            beranda
-      pasien/             daftar pasien (versi minimum) dan detail pasien (K4)
+      pasien/             daftar pasien (K2), tambah dan lepas pasien (K6)
+      pasien/[id]/        detail pasien (K4)
       jadwal-kontrol/     agenda dan formulir jadwal kontrol (K5) + Server Action
       kontrol/            alamat lama, diteruskan ke /jadwal-kontrol
       laporan/            placeholder
   components/
-    pasien/               daftar pasien, tab detail, grafik tensi dan gula darah
+    patients/             daftar pasien, "Perlu ditindaklanjuti" (K3), dialog tambah/lepas
+    pasien/               tab detail pasien, grafik tensi dan gula darah
     jadwal/               formulir jadwal kontrol
     shell/ overview/      kerangka dashboard dan beranda
   lib/
     auth/                 aturan login klinik dan pesan untuk pengguna
-    clinic/               tipe data, query Supabase, kepatuhan, agenda, peringatan
+    constants.ts          ambang tensi, gula darah, kepatuhan (sama dengan aplikasi HP)
+    time.ts               kalender dan jam WIB
+    clinic/               tipe data, query Supabase, ringkasan beranda
+      adherence.ts        dosis, status terlewat, dan kepatuhan (sama dengan aplikasi HP)
+      warnings.ts         peringatan di detail pasien (K4)
+      alerts.ts           peringatan "Perlu ditindaklanjuti" (K3), memakai aturan yang sama
+      agenda.ts           agenda kontrol (K5), status jadwal per hari
+      patient-list.ts     baris tabel pasien, filter, dan urutan (K2)
+      patient-links.ts    kode undangan, tambah dan lepas pasien (K6)
     supabase/             klien Supabase untuk browser dan server
     constants.ts          ambang peringatan (sama dengan aplikasi HP)
     time.ts               kalender dan jam Asia/Jakarta
     env.ts                pembacaan NEXT_PUBLIC_* → SUPABASE_*
 test/                     unit test (Vitest)
 ```
+
+## Aturan peringatan (K3 dan K4)
+
+Daftar "Perlu ditindaklanjuti" (`src/lib/clinic/alerts.ts`) dan peringatan di
+detail pasien (`src/lib/clinic/warnings.ts`) memakai perhitungan yang sama
+(`adherence.ts`, `agenda.ts`) dan ambang di `src/lib/constants.ts`, yang sama
+dengan aplikasi HP. Semua tanggal memakai kalender WIB.
+
+| Peringatan | Muncul jika | Bobot |
+| --- | --- | --- |
+| Tensi tinggi/rendah | tensi terakhir (7 hari) ≥ 140/90 atau < 90/60 | 4 |
+| Gula darah tinggi/rendah | gula darah terakhir (7 hari) ≥ 200 atau < 70 | 4 |
+| Dosis terlewat | ada dosis hari ini yang terlewat, atau 2 dosis berturut-turut terlewat | 3 |
+| Keluhan baru | ada keluhan dalam 3 hari terakhir | 2 |
+| Kepatuhan rendah | kepatuhan 7 hari di bawah 80% | 2 |
+| Kontrol belum dikonfirmasi | tanggal kontrol sudah lewat (sampai 30 hari) tapi belum ditandai selesai; pada hari kontrol itu sendiri belum dianggap lewat | 1 |
+
+Dosis dianggap terlewat jika tidak dijawab sampai 1 jam setelah jamnya (atau
+1 jam setelah ditunda). Bobot hanya dipakai untuk mengurutkan: pasien dengan
+peringatan terberat di atas, lalu jumlah bobot, lalu nama.
 
 ## Status fitur
 
@@ -96,8 +130,9 @@ test/                     unit test (Vitest)
 | K1 | Login email dan kata sandi, khusus akun klinik | Selesai |
 | – | Kerangka menu (desktop, tablet, HP) | Selesai |
 | – | Beranda: jumlah pasien, kontrol minggu ini, catatan 7 hari, angka di luar batas, agenda kontrol (data langsung dari Supabase Realtime) | Selesai |
-| K2, K6 | Daftar pasien, tambah pasien dengan kode undangan | Daftar versi minimum (pencarian + tautan detail). Tabel lengkap K2/K6 menyusul |
-| K3 | Daftar "Perlu ditindaklanjuti" | Placeholder (aturan sudah ditampilkan) |
+| K2 | Daftar pasien: kepatuhan 7 hari, dosis terlewat hari ini, tensi terakhir, kontrol berikutnya, peringatan; bisa dicari, difilter, dan diurutkan | Selesai |
+| K3 | Daftar "Perlu ditindaklanjuti" di beranda, paling mendesak di atas | Selesai |
 | K4 | Detail pasien: ringkasan, obat & kepatuhan, catatan kesehatan, kontrol | Selesai |
 | K5 | Jadwal kontrol: agenda mingguan, buat, ubah, hapus | Selesai |
+| K6 | Tambah pasien dengan kode undangan, status menunggu/disetujui, lepas tautan (pasien menyetujui di HP: **Klinik saya**) | Selesai |
 | K8–K10 | Laporan CSV, stok obat, ringkasan AI | Placeholder (Tahap 6) |

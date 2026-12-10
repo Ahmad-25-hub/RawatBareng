@@ -1,6 +1,14 @@
 import { AuthApiError } from "@supabase/supabase-js";
-import type { AccountRemote, OverviewRemote } from "@/lib/clinic/remote";
-import type { AppUser, Clinic, ClinicPatient, ControlVisit, HealthRecord } from "@/lib/clinic/types";
+import type { AccountRemote, OverviewRemote, PatientLinkRemote } from "@/lib/clinic/remote";
+import type {
+  AppUser,
+  Clinic,
+  ClinicPatient,
+  ControlVisit,
+  DoseLog,
+  HealthRecord,
+  MedicationSchedule,
+} from "@/lib/clinic/types";
 
 /** Supabase palsu untuk login: akun disimpan di memori. */
 export class FakeAccountRemote implements AccountRemote {
@@ -53,6 +61,8 @@ export class FakeOverviewRemote implements OverviewRemote {
   patients: ClinicPatient[] = [];
   visits: ControlVisit[] = [];
   records: HealthRecord[] = [];
+  schedules: MedicationSchedule[] = [];
+  doseLogs: DoseLog[] = [];
   offline = false;
   loads = 0;
   watching = false;
@@ -74,6 +84,16 @@ export class FakeOverviewRemote implements OverviewRemote {
     return this.records.filter((r) => r.time >= since);
   }
 
+  async fetchSchedules(activeSince: Date) {
+    this.check();
+    return this.schedules.filter((s) => s.endDate >= activeSince);
+  }
+
+  async fetchDoseLogs(since: Date) {
+    this.check();
+    return this.doseLogs.filter((log) => log.answeredAt >= since);
+  }
+
   watch(_clinicId: string, onChange: () => void) {
     this.watching = true;
     this.notify = onChange;
@@ -84,5 +104,36 @@ export class FakeOverviewRemote implements OverviewRemote {
 
   private check() {
     if (this.offline) throw new TypeError("fetch failed");
+  }
+}
+
+/**
+ * Tautan klinik–pasien palsu. Meniru RPC `request_clinic_link`: kode harus
+ * milik pasien, dan pasien yang sama tidak boleh diminta dua kali.
+ */
+export class FakePatientLinkRemote implements PatientLinkRemote {
+  /** Kode undangan → pasien. */
+  codes = new Map<string, { id: string; name: string }>();
+  /** `<klinik>|<pasien>` → status. */
+  links = new Map<string, "menunggu" | "disetujui">();
+  offline = false;
+  calls: string[] = [];
+
+  async requestLink(clinicId: string, code: string) {
+    this.calls.push(`minta ${code}`);
+    if (this.offline) throw { message: "TypeError: fetch failed", details: "", hint: "", code: "" };
+    const patient = this.codes.get(code.trim().toUpperCase());
+    if (!patient) throw { message: "Kode tidak ditemukan. Coba periksa lagi.", code: "P0001" };
+    const key = `${clinicId}|${patient.id}`;
+    if (this.links.has(key)) {
+      throw { message: `${patient.name} sudah terdaftar atau masih menunggu persetujuan.`, code: "P0001" };
+    }
+    this.links.set(key, "menunggu");
+  }
+
+  async unlink(clinicId: string, patientId: string) {
+    this.calls.push(`lepas ${patientId}`);
+    if (this.offline) throw new Error("Waktu tunggu habis");
+    this.links.delete(`${clinicId}|${patientId}`);
   }
 }
