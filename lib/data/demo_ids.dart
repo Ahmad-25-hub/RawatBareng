@@ -10,6 +10,8 @@ class DemoIds {
   static const rina = '00000000-0000-4000-8000-000000000003'; // keluarga@demo.com
   static const dimas = '00000000-0000-4000-8000-000000000004'; // dimas@demo.com
   static const klinik = '00000000-0000-4000-8000-000000000005'; // klinik@demo.com
+  /// Pasien yang belum tertaut ke klinik, untuk mencoba "Tambah pasien".
+  static const dewi = '00000000-0000-4000-8000-000000000006'; // dewi@demo.com
 
   static const password = 'demo123';
 }

@@ -10,6 +10,7 @@ import 'screens/auth/welcome_screen.dart';
 import 'screens/family/family_shell.dart';
 import 'screens/patient/patient_shell.dart';
 import 'services/account_service.dart';
+import 'services/clinic_link_service.dart';
 import 'services/control_service.dart';
 import 'services/dose_log_service.dart';
 import 'services/elderly_mode_service.dart';
@@ -60,6 +61,10 @@ Future<void> connectAccountData() async {
     await doseLogs.useAccount(id);
     await healthRecords.useAccount(id);
     await controls.useAccount(id);
+    // "Klinik saya" hanya untuk pasien. Tidak ditunggu, supaya aplikasi
+    // tidak tertahan saat internet lambat.
+    final user = accounts.currentUser;
+    unawaited(clinicLinks.useAccount(user != null && user.role == Role.pasien ? user.id : null));
   }
 
   await useCurrentAccount();
@@ -70,6 +75,7 @@ Future<void> connectAccountData() async {
       unawaited(doseLogs.refresh());
       unawaited(healthRecords.refresh());
       unawaited(controls.refresh());
+      unawaited(clinicLinks.refresh());
     },
   );
 }

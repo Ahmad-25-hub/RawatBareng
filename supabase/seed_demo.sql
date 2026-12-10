@@ -10,6 +10,8 @@
 --   keluarga@demo.com  Rina Wulandari    keluarga (tertaut ke Siti & Budi)
 --   dimas@demo.com     Dimas Pratama     keluarga (masih menunggu persetujuan Siti)
 --   klinik@demo.com    Petugas Klinik    klinik   (Klinik Sehat Bersama, memantau Siti & Budi)
+--   dewi@demo.com      Ibu Dewi Lestari  pasien   kode DEWI24 (belum tertaut ke klinik;
+--                      untuk mencoba "Tambah pasien" di dashboard klinik)
 --
 -- ID-nya tetap, sama dengan lib/data/demo_ids.dart, supaya data contoh di
 -- aplikasi cocok dengan akun ini.
@@ -33,7 +35,8 @@ from (values
   ('00000000-0000-4000-8000-000000000002'::uuid, 'budi@demo.com',     'Pak Budi Santoso', 'pasien'),
   ('00000000-0000-4000-8000-000000000003'::uuid, 'keluarga@demo.com', 'Rina Wulandari',   'keluarga'),
   ('00000000-0000-4000-8000-000000000004'::uuid, 'dimas@demo.com',    'Dimas Pratama',    'keluarga'),
-  ('00000000-0000-4000-8000-000000000005'::uuid, 'klinik@demo.com',   'Petugas Klinik',   'keluarga')
+  ('00000000-0000-4000-8000-000000000005'::uuid, 'klinik@demo.com',   'Petugas Klinik',   'keluarga'),
+  ('00000000-0000-4000-8000-000000000006'::uuid, 'dewi@demo.com',     'Ibu Dewi Lestari', 'pasien')
 ) as u (id, email, name, role)
 on conflict (id) do nothing;
 
@@ -47,7 +50,7 @@ from auth.users u
 where u.id in (
   '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002',
   '00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000004',
-  '00000000-0000-4000-8000-000000000005'
+  '00000000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000006'
 )
 and not exists (
   select 1 from auth.identities i where i.user_id = u.id and i.provider = 'email'
@@ -56,6 +59,7 @@ and not exists (
 -- 2. Kode undangan tetap supaya mudah diingat saat demo.
 update public.profiles set invite_code = 'SITI24' where id = '00000000-0000-4000-8000-000000000001';
 update public.profiles set invite_code = 'BUDI24' where id = '00000000-0000-4000-8000-000000000002';
+update public.profiles set invite_code = 'DEWI24' where id = '00000000-0000-4000-8000-000000000006';
 
 -- 3. Tautan keluarga.
 insert into public.family_links (patient_id, family_id, status) values
@@ -64,7 +68,9 @@ insert into public.family_links (patient_id, family_id, status) values
   ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000004', 'menunggu')
 on conflict do nothing;
 
--- 4. Klinik demo beserta petugas dan pasiennya.
+-- 4. Klinik demo beserta petugas dan pasiennya. Ibu Dewi sengaja tidak
+--    tertaut: petugas bisa mencobanya lewat "Tambah pasien" (kode DEWI24),
+--    lalu Ibu Dewi menyetujui dari "Klinik saya" di HP.
 insert into public.clinics (id, name, address) values
   ('00000000-0000-4000-8000-0000000000c1', 'Klinik Sehat Bersama', 'Jl. Contoh No. 1')
 on conflict do nothing;
@@ -94,7 +100,9 @@ insert into public.medication_schedules (
   ('sch-siti-metformin', '00000000-0000-4000-8000-000000000001', 'med-metformin', 'Metformin', '500 mg', 1, 'tablet',
    '[{"hour": 7, "minute": 0}, {"hour": 19, "minute": 0}]', current_date - 30, current_date + 60, 'Sesudah makan', 'Obat gula darah'),
   ('sch-budi-glimepirid', '00000000-0000-4000-8000-000000000002', 'med-glimepirid', 'Glimepirid', '2 mg', 1, 'tablet',
-   '[{"hour": 8, "minute": 0}]', current_date - 14, current_date + 30, 'Sebelum makan', 'Diminum sebelum sarapan')
+   '[{"hour": 8, "minute": 0}]', current_date - 14, current_date + 30, 'Sebelum makan', 'Diminum sebelum sarapan'),
+  ('sch-dewi-captopril', '00000000-0000-4000-8000-000000000006', 'med-captopril', 'Captopril', '12,5 mg', 1, 'tablet',
+   '[{"hour": 6, "minute": 0}, {"hour": 18, "minute": 0}]', current_date - 21, current_date + 40, 'Sebelum makan', 'Obat tensi')
 on conflict (id) do nothing;
 
 -- 6. Riwayat minum 7 hari terakhir (D4) supaya dashboard keluarga dan
@@ -119,7 +127,7 @@ with doses as (
     ) g
   ) d
   cross join jsonb_array_elements(s.times) t
-  where s.id in ('sch-siti-amlo', 'sch-siti-metformin', 'sch-budi-glimepirid')
+  where s.id in ('sch-siti-amlo', 'sch-siti-metformin', 'sch-budi-glimepirid', 'sch-dewi-captopril')
     and d.day between s.start_date and s.end_date
 ),
 numbered as (
@@ -136,8 +144,8 @@ where n % 7 <> 0
 on conflict (patient_id, dose_key) do nothing;
 
 -- 7. Catatan kesehatan (D7): tensi pagi Ibu Siti 7 hari, gula darah, keluhan,
---    dan beberapa catatan Pak Budi. Jam dalam WIB; catatan yang jamnya belum
---    tiba hari ini tidak dibuat.
+--    beberapa catatan Pak Budi, dan tensi Ibu Dewi. Jam dalam WIB; catatan
+--    yang jamnya belum tiba hari ini tidak dibuat.
 insert into public.health_records (id, patient_id, type, recorded_at, systolic, diastolic, sugar, note)
 select id, patient_id, type, recorded_at, systolic, diastolic, sugar, note
 from (
@@ -161,7 +169,10 @@ from (
     ('r-siti-k2', '00000000-0000-4000-8000-000000000001', 'keluhan', 1, time '17:30', null, null, null, 'Kaki sedikit bengkak di sore hari'),
     ('r-budi-t1', '00000000-0000-4000-8000-000000000002', 'tensi', 2, time '07:00', 128, 82, null, ''),
     ('r-budi-t2', '00000000-0000-4000-8000-000000000002', 'tensi', 0, time '07:00', 125, 80, null, ''),
-    ('r-budi-g1', '00000000-0000-4000-8000-000000000002', 'gulaDarah', 1, time '12:30', null, null, 182, 'Dua jam setelah makan siang')
+    ('r-budi-g1', '00000000-0000-4000-8000-000000000002', 'gulaDarah', 1, time '12:30', null, null, 182, 'Dua jam setelah makan siang'),
+    ('r-dewi-t1', '00000000-0000-4000-8000-000000000006', 'tensi', 4, time '06:30', 134, 86, null, ''),
+    ('r-dewi-t2', '00000000-0000-4000-8000-000000000006', 'tensi', 2, time '06:30', 130, 84, null, ''),
+    ('r-dewi-t3', '00000000-0000-4000-8000-000000000006', 'tensi', 0, time '06:30', 128, 82, null, '')
   ) as v (id, patient_id, type, days_ago, at_time, systolic, diastolic, sugar, note)
 ) as r
 where r.recorded_at <= now()

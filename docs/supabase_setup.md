@@ -10,7 +10,8 @@
    5. `supabase/migrations/20261213000000_nama_klinik_untuk_keluarga.sql`
    6. `supabase/seed_demo.sql` (akun demo, jadwal obat, riwayat minum 7 hari,
       catatan kesehatan, jadwal kontrol;
-      kata sandi `demo123`).
+      kata sandi `demo123`). Termasuk `dewi@demo.com` (kode `DEWI24`), pasien
+      yang sengaja belum tertaut ke klinik untuk mencoba **Tambah pasien**.
       Aman dijalankan ulang setiap ada data demo baru.
 2. Authentication → Sign In / Providers → Email: matikan **Confirm email**.
 3. Bagikan **Project URL** dan **publishable key** (Project Settings → API) ke anggota tim.
@@ -42,6 +43,10 @@ dengan `.env` aplikasi HP. Cara menjalankan dan deploy ke Vercel ada di
 Hanya akun berperan `klinik` yang terdaftar di `clinic_members` yang bisa
 masuk; akun pasien dan keluarga ditolak dan diarahkan ke aplikasi HP. Akun
 demo: `klinik@demo.com` / `demo123` (Klinik Sehat Bersama).
+
+Klinik menambah pasien dengan kode undangan pasien (sama dengan kode untuk
+keluarga). Pasien menyetujui, menolak, atau mencabut akses klinik di HP: tab
+**Keluarga → Klinik saya** (`ClinicLinkService`, tabel `clinic_patients`).
 
 ## Status pemindahan ke Supabase
 

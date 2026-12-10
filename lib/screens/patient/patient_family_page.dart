@@ -6,8 +6,11 @@ import '../../models/family_link.dart';
 import '../../services/account_service.dart';
 import '../../theme.dart';
 import '../../widgets/common.dart';
+import 'patient_clinic_page.dart';
 
 /// Tab "Keluarga" milik pasien: kode undangan, persetujuan, dan daftar keluarga.
+/// Kode undangan yang sama dipakai petugas klinik; persetujuan klinik ada di
+/// halaman "Klinik saya".
 class PatientFamilyPage extends StatelessWidget {
   const PatientFamilyPage({super.key});
 
@@ -33,6 +36,8 @@ class PatientFamilyPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
                 _InviteCodeCard(code: me.inviteCode ?? '------'),
+                const SizedBox(height: 12),
+                const ClinicShortcutCard(),
                 if (waiting.isNotEmpty) ...[
                   const SectionTitle('Permintaan bergabung'),
                   for (final person in waiting) _RequestCard(person: person),
@@ -100,7 +105,7 @@ class _InviteCodeCard extends StatelessWidget {
                   children: [
                     Text('Kode undangan', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                     Text(
-                      'Berikan ke anak atau keluarga',
+                      'Berikan ke keluarga atau petugas klinik',
                       style: TextStyle(fontSize: 13, color: AppColors.textSoft),
                     ),
                   ],
