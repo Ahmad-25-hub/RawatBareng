@@ -46,7 +46,7 @@ export interface OverviewRemote {
 const TIMEOUT_MS = 10_000;
 
 /** Menyerah setelah 10 detik, sama dengan aplikasi HP. */
-function withTimeout<T>(work: PromiseLike<T>): Promise<T> {
+export function withTimeout<T>(work: PromiseLike<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Waktu tunggu habis")), TIMEOUT_MS);
     Promise.resolve(work).then(
@@ -63,7 +63,7 @@ function withTimeout<T>(work: PromiseLike<T>): Promise<T> {
 }
 
 /** Hasil query Supabase: kesalahan dilempar supaya penanganannya satu jalur. */
-async function rows<T>(query: PromiseLike<{ data: T | null; error: unknown }>): Promise<T> {
+export async function rows<T>(query: PromiseLike<{ data: T | null; error: unknown }>): Promise<T> {
   const { data, error } = await withTimeout(query);
   if (error) throw error;
   return data as T;

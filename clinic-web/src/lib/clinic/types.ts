@@ -1,6 +1,9 @@
 // Bentuk data dashboard klinik. Nama kolom dan nilai enum sama dengan skema
 // Supabase (supabase/migrations) dan model di aplikasi HP (lib/models).
 
+import { BLOOD_PRESSURE, BLOOD_SUGAR } from "../constants";
+import { dayFromKey } from "../time";
+
 /** Peran akun, sama dengan enum `user_role`. */
 export type Role = "pasien" | "keluarga" | "klinik";
 
@@ -78,8 +81,8 @@ export const isApproved = (patient: ClinicPatient) => patient.status === "disetu
 
 /** Batas umum: tinggi mulai 140/90, rendah di bawah 90/60. */
 export function bloodPressureLevel(systolic: number, diastolic: number): RecordLevel {
-  if (systolic >= 140 || diastolic >= 90) return "tinggi";
-  if (systolic < 90 || diastolic < 60) return "rendah";
+  if (systolic >= BLOOD_PRESSURE.highSystolic || diastolic >= BLOOD_PRESSURE.highDiastolic) return "tinggi";
+  if (systolic < BLOOD_PRESSURE.lowSystolic || diastolic < BLOOD_PRESSURE.lowDiastolic) return "rendah";
   return "normal";
 }
 
@@ -91,8 +94,8 @@ export function recordLevel(record: HealthRecord): RecordLevel | null {
       return bloodPressureLevel(record.systolic, record.diastolic);
     case "gulaDarah":
       if (record.sugar == null) return null;
-      if (record.sugar < 70) return "rendah";
-      if (record.sugar >= 200) return "tinggi";
+      if (record.sugar < BLOOD_SUGAR.low) return "rendah";
+      if (record.sugar >= BLOOD_SUGAR.high) return "tinggi";
       return null;
     case "keluhan":
       return null;
@@ -176,5 +179,99 @@ export function recordFromRow(row: Row): HealthRecord {
     diastolic: numberOrNull(row.diastolic),
     sugar: numberOrNull(row.sugar),
     note: text(row.note),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Jadwal obat (D2) dan catat minum (D4)
+// ---------------------------------------------------------------------------
+
+/** Satu jam minum obat dari kolom `times` (jsonb: `[{"hour":7,"minute":0}]`). */
+export interface MedicationTime {
+  hour: number;
+  minute: number;
+}
+
+/** Satu jadwal obat. Klinik hanya membaca; dosis tidak pernah diubah di sini. */
+export interface MedicationSchedule {
+  id: string;
+  patientId: string;
+  medicineId: string;
+  medicineName: string;
+  strength: string;
+  doseAmount: number;
+  doseUnit: string;
+  times: MedicationTime[];
+  /** Hari mulai dan berakhir (penanda UTC, lihat lib/time.ts). */
+  startDate: Date;
+  endDate: Date;
+  instruction: string;
+  note: string;
+}
+
+/** Status satu dosis, sama dengan enum `dose_status`. */
+export type DoseStatus = "belum" | "ditunda" | "sudah" | "dilewati" | "terlewat";
+
+const DOSE_STATUSES: DoseStatus[] = ["belum", "ditunda", "sudah", "dilewati", "terlewat"];
+
+/** Jawaban pasien untuk satu dosis (tabel `dose_logs`). */
+export interface DoseLog {
+  patientId: string;
+  /** `<id jadwal>|yyyy-mm-dd|HH:mm`, jam dalam WIB. */
+  doseKey: string;
+  status: DoseStatus;
+  answeredAt: Date;
+}
+
+/** Dosis sudah selesai dijawab (atau sudah dianggap terlewat). */
+export function isFinalDoseStatus(status: DoseStatus): boolean {
+  return status === "sudah" || status === "dilewati" || status === "terlewat";
+}
+
+/** Jam unik dan terurut, supaya jam ganda tidak dihitung dua kali. */
+export function uniqueTimes(times: MedicationTime[]): MedicationTime[] {
+  const byMinute = new Map<number, MedicationTime>();
+  for (const time of times) byMinute.set(time.hour * 60 + time.minute, time);
+  return [...byMinute.values()].sort((a, b) => a.hour * 60 + a.minute - (b.hour * 60 + b.minute));
+}
+
+function toNumber(value: unknown, fallback: number): number {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  const parsed = Number.parseInt(String(value ?? ""), 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/** Tanggal `date` Supabase ("YYYY-MM-DD") menjadi penanda hari. */
+function dayColumn(value: unknown): Date {
+  return dayFromKey(text(value).slice(0, 10));
+}
+
+export function scheduleFromRow(row: Row): MedicationSchedule {
+  const times = Array.isArray(row.times) ? (row.times as Row[]) : [];
+  return {
+    id: text(row.id),
+    patientId: text(row.patient_id),
+    medicineId: text(row.medicine_id),
+    medicineName: text(row.medicine_name),
+    strength: text(row.strength),
+    doseAmount: toNumber(row.dose_amount, 1),
+    doseUnit: text(row.dose_unit, "tablet"),
+    times: times
+      .map((time) => ({ hour: toNumber(time.hour, 0), minute: toNumber(time.minute, 0) }))
+      .filter((time) => time.hour >= 0 && time.hour < 24 && time.minute >= 0 && time.minute < 60),
+    startDate: dayColumn(row.start_date),
+    endDate: dayColumn(row.end_date),
+    instruction: text(row.instruction),
+    note: text(row.note),
+  };
+}
+
+export function doseLogFromRow(row: Row): DoseLog {
+  const status = text(row.status) as DoseStatus;
+  return {
+    patientId: text(row.patient_id),
+    doseKey: text(row.dose_key),
+    status: DOSE_STATUSES.includes(status) ? status : "belum",
+    answeredAt: new Date(text(row.answered_at)),
   };
 }
