@@ -81,6 +81,29 @@ try {
 Gemma 4 selalu "berpikir" dulu, jadi satu jawaban butuh 15–45 detik, kadang
 sampai 2 menit saat ramai. Tampilkan tanda tunggu dan tombol "Isi manual".
 
+Di aplikasi sudah ada `AiService` (`lib/services/ai_service.dart`) yang
+membungkus panggilan ini: batas tunggu 160 detik, dan semua galat diubah jadi
+`AiException` dengan pesan yang aman ditampilkan. Fitur AI berikutnya cukup
+menambah satu method di sana.
+
+### AI-1 di aplikasi
+
+| File | Isi |
+|---|---|
+| `lib/services/ai_service.dart` | `scanLabel(foto)`: cek format JPG/PNG/WebP dan ukuran, kirim base64 |
+| `lib/models/label_scan.dart` | Hasil pindai: nama, satuan, usulan jam, lama minum dari jumlah obat |
+| `lib/screens/medication/label_scan_flow.dart` | Pilih kamera/galeri, dialog tunggu, pilih obat kalau lebih dari satu |
+| `lib/widgets/scan_widgets.dart` | Kartu "Pindai etiket" dan bingkai kuning "periksa lagi" |
+| `lib/screens/medication/medication_form_screen.dart` | Formulir terisi dari hasil pindai |
+
+Alur: Jadwal Obat → Tambah obat → **Foto etiket**. Foto diperkecil di HP ke
+1024 px. Hasilnya mengisi formulir dan tidak pernah langsung disimpan. Kolom
+yang kurang jelas diberi bingkai kuning, yang hilang setelah kolomnya diubah.
+Kalau masih ada kolom kuning saat Simpan, aplikasi meminta konfirmasi dulu.
+Tanggal selesai yang dihitung dari jumlah obat selalu kuning. Dosis pecahan
+seperti ½ tablet tidak dibulatkan: kolomnya kuning dan aturannya ditulis di
+catatan.
+
 ## Format permintaan dan hasil
 
 Permintaan selalu `{"fitur": "...", "masukan": {...}}`. Berhasil:

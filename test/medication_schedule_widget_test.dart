@@ -117,6 +117,8 @@ void main() {
       find.byKey(const Key('medicine-strength-field')),
       '25 mg',
     );
+    // Kartu "Pindai etiket" (AI-1) ada di atas, jadi pilihan ini perlu digulir.
+    await scrollTo(tester, find.text('2x sehari'));
     await tester.tap(find.text('2x sehari'));
     await tester.pump();
 
