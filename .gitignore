@@ -55,3 +55,7 @@ app.*.map.json
 .env.local
 .env.*
 !.env.example
+
+# File kunci Word saat dokumen sedang dibuka, dan cache Supabase CLI.
+~$*
+supabase/.temp/
