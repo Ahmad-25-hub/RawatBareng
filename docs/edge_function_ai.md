@@ -1,0 +1,208 @@
+# Edge Function AI
+
+Semua fitur AI (AI-1 sampai AI-5) lewat satu Supabase Edge Function bernama `ai`
+di `supabase/functions/ai/`. Aplikasi tidak pernah memanggil Google langsung:
+kunci Gemini hanya ada di Edge Function Secrets.
+
+| File | Isi |
+|---|---|
+| `index.ts` | Pintu masuk Deno, membaca secrets |
+| `handler.ts` | Alur permintaan: cek login, cek masukan, panggil AI, kirim hasil |
+| `pengguna.ts` | Memastikan pemanggil sudah login (bukan sekadar membawa publishable key) |
+| `gemma.ts` | Panggilan ke Gemma 4 dengan model cadangan, lalu Hydrogen sebagai cadangan terakhir |
+| `fitur.ts` | Prompt, pemeriksaan masukan, dan pemeriksaan JSON tiap fitur |
+| `aman.ts` | Penyaring kalimat soal dosis dan pemeriksa angka |
+
+## Model
+
+| Variabel | Bawaan | Dipakai untuk |
+|---|---|---|
+| `GEMMA_MODEL` | `gemma-4-26b-a4b-it` | Fitur teks: AI-2, AI-3, AI-4, AI-5 tanpa foto |
+| `GEMMA_VISION_MODEL` | `gemma-4-31b-it` | Fitur foto: AI-1, AI-5 dengan foto |
+| `GEMINI_FALLBACK_MODEL` | `gemini-4-hydrogen` | Cadangan terakhir kalau semua Gemma gagal. Isi `off` untuk mematikan |
+
+Urutan percobaan, paling banyak 5 panggilan dalam 130 detik (batas Edge
+Function gratis 150 detik):
+
+1. Model Gemma pertama, lalu Gemma kedua.
+2. Model yang menjawab 503 (ramai) dicoba lagi setelah jeda 3 lalu 6 detik.
+   Model yang menjawab 429 (kuota habis) atau terlalu lama tidak dicoba lagi.
+3. **Hydrogen dicoba sekali di akhir**: setelah kedua Gemma kehabisan kuota,
+   pada percobaan kelima, atau saat sisa waktu hanya cukup untuk satu
+   panggilan. Batasnya 25 detik dengan thinking `low`, karena Hydrogen yang
+   sedang ramai bisa menggantung lebih dari 100 detik sebelum menjawab 503.
+   Kuota gratisnya kecil (sekitar 20 request per hari), jadi hanya dipakai
+   sebagai cadangan.
+
+Kolom `model` di hasil menyebut model yang akhirnya menjawab.
+
+## Pasang (sekali, pemilik proyek Supabase)
+
+1. **Secrets.** Dashboard Supabase → Edge Functions → Secrets, tambahkan
+   `GEMINI_API_KEY`, `GEMMA_MODEL`, dan `GEMMA_VISION_MODEL` (nilainya sama
+   dengan di `.env`). `GEMINI_FALLBACK_MODEL` boleh tidak diisi: bawaannya
+   Hydrogen. Lewat CLI:
+
+   ```
+   npx supabase login
+   npx supabase secrets set GEMINI_API_KEY=isi_kunci GEMMA_MODEL=gemma-4-26b-a4b-it GEMMA_VISION_MODEL=gemma-4-31b-it --project-ref <project-ref>
+   ```
+
+2. **Deploy** dari folder proyek:
+
+   ```
+   npx supabase functions deploy ai --project-ref <project-ref>
+   ```
+
+   `<project-ref>` adalah bagian depan Project URL (`https://<project-ref>.supabase.co`).
+   Biarkan **Verify JWT** menyala (bawaan).
+
+3. Cek di Dashboard → Edge Functions → `ai` → Logs. Log hanya berisi nama fitur,
+   model, dan lama proses; isi data kesehatan tidak pernah dicatat.
+
+## Memanggil dari Flutter
+
+Pengguna harus sudah login: `supabase_flutter` otomatis mengirim token sesinya.
+
+```dart
+try {
+  final res = await Supabase.instance.client.functions.invoke('ai', body: {
+    'fitur': 'lapor_suara',
+    'masukan': {'teks': transkrip, 'obat': 'Amlodipin 5 mg'},
+  });
+  final hasil = res.data['hasil']; // {maksud, tunda_menit, keluhan}
+} on FunctionException catch (e) {
+  // e.status: 429 kuota habis, 503 AI sibuk, 504 terlalu lama, dst.
+  // e.details['galat']['pesan'] aman ditampilkan ke pengguna.
+  // Selalu sediakan jalan manual: ketik jadwal, tekan tombol.
+}
+```
+
+Gemma 4 selalu "berpikir" dulu, jadi satu jawaban butuh 15–45 detik, kadang
+sampai 2 menit saat ramai. Tampilkan tanda tunggu dan tombol "Isi manual".
+
+## Format permintaan dan hasil
+
+Permintaan selalu `{"fitur": "...", "masukan": {...}}`. Berhasil:
+`{"ok": true, "fitur", "model", "hasil": {...}}`. Gagal:
+`{"ok": false, "galat": {"kode", "pesan"}}`.
+
+**Jangan kirim nama pasien.** Masukan hanya berisi nama obat, angka, dan teks keluhan.
+
+### AI-1 `pindai_etiket`
+
+Masukan: `{"gambar": "<base64>", "tipe_gambar": "image/jpeg"}`. Perkecil foto
+dulu ke sisi panjang ±1024 px (maksimal sekitar 3 MB).
+
+Hasil:
+
+```json
+{
+  "obat": [{
+    "nama": "AMLODIPIN", "kekuatan": "5 mg", "dosis_per_minum": 1, "satuan": "tablet",
+    "frekuensi_per_hari": 1, "waktu": ["pagi"], "aturan_makan": "sesudah", "jumlah": 30,
+    "yakin": 0.95, "usulan_jam": ["07.00"], "kolom_perlu_dicek": []
+  }],
+  "perlu_dicek": [],
+  "catatan": "(hanya kalau lebih dari satu obat) Tanyakan ke apoteker ..."
+}
+```
+
+Kolom di `kolom_perlu_dicek` diberi tanda kuning di layar konfirmasi. Hasil
+tidak pernah langsung jadi jadwal: pengguna wajib memeriksa dan menekan Simpan.
+
+### AI-2 `lapor_suara`
+
+Masukan: `{"teks": "belum, nanti habis makan", "obat": "Amlodipin 5 mg"}` (`obat` boleh kosong).
+Cocokkan dulu jawaban sederhana ("sudah", "udah") di HP supaya tidak memakai kuota.
+
+Hasil: `{"maksud": "tunda", "tunda_menit": 30, "keluhan": null}`. `maksud`
+salah satu dari `sudah`, `tunda`, `lewati`, `keluhan`, `tidak_jelas`. Untuk
+`tunda` dan `keluhan`, `tunda_menit` bawaannya 30.
+
+### AI-3 `ringkasan_mingguan`
+
+Angka dihitung aplikasi, AI hanya menuliskannya. `sapaan` salah satu dari
+`Ibu`, `Bapak`, `Kakek`, `Nenek`, `Pasien`.
+
+```json
+{
+  "sapaan": "Ibu",
+  "periode": {"mulai": "2026-12-07", "selesai": "2026-12-13"},
+  "dosis": {"diminum": 18, "total": 21, "terlewat": 3, "ditunda": 2},
+  "obat": [{"nama": "Metformin 500 mg", "diminum": 11, "total": 14, "terlewat_pada": ["Sabtu malam"]}],
+  "stok": [{"nama": "Amlodipin 5 mg", "sisa_hari": 4}],
+  "keluhan": [{"tanggal": "2026-12-10", "isi": "pusing pagi hari"}],
+  "kontrol_berikutnya": "2026-12-20"
+}
+```
+
+Hasil: `{"ringkasan", "saran": [...], "angka": {..., "persen_diminum"}, "perlu_dicek": [...]}`.
+Simpan hasilnya di Supabase; jangan dibuat ulang setiap kali dibuka.
+
+### AI-4 `laporan_dokter`
+
+```json
+{
+  "periode": {"mulai": "2026-11-15", "selesai": "2026-12-13"},
+  "kepatuhan": {"diminum": 80, "total": 87},
+  "obat": [{"nama": "Amlodipin 5 mg", "aturan": "1x sehari pagi sesudah makan"}],
+  "tensi": [{"tanggal": "2026-12-13", "sistolik": 140, "diastolik": 90}],
+  "gula_darah": [{"tanggal": "2026-12-13", "nilai": 130}],
+  "keluhan": [{"tanggal": "2026-12-10", "isi": "pusing pagi hari"}],
+  "pertanyaan": ["apakah pusing pagi ada hubungannya dengan obat"]
+}
+```
+
+Hasil: `{"kepatuhan", "tren", "keluhan": [...], "pertanyaan_untuk_dokter": [...], "angka", "perlu_dicek"}`.
+`angka` berisi persen kepatuhan, rata-rata, nilai awal, akhir, tertinggi, dan
+terendah yang dihitung kode. Pakai angka ini untuk tabel di PDF.
+
+### AI-5 `penjelasan_obat`
+
+Masukan: `{"pertanyaan": "Obat ini untuk apa?", "teks_etiket": "..."}`, atau
+`gambar` + `tipe_gambar` berisi foto etiket/brosur.
+
+Hasil: `{"jawaban": "...", "tercantum": true}`. Kalau tidak tertulis di etiket,
+jawabannya selalu "Informasi itu tidak tercantum di etiket. Silakan tanyakan ke
+apoteker." Pertanyaan soal minum beberapa obat bersamaan dijawab tetap (tanya
+apoteker) tanpa memanggil AI.
+
+### Kode galat
+
+| HTTP | `kode` | Arti |
+|---|---|---|
+| 400 | `MASUKAN_TIDAK_VALID` | Masukan salah; `pesan` menyebut kolomnya |
+| 401 | `TIDAK_MASUK` | Belum login atau sesi habis |
+| 422 | `AI_DIBLOKIR` | Ditolak filter keamanan Google |
+| 429 | `KUOTA_HABIS` | Kuota harian semua model habis |
+| 500 | `KONFIGURASI` | Secret `GEMINI_API_KEY` belum diisi |
+| 502 | `JAWABAN_TIDAK_VALID`, `AI_GAGAL` | Jawaban AI rusak, atau galat lain |
+| 503 | `AI_SIBUK` | Gemma sedang ramai; coba lagi beberapa saat |
+| 504 | `WAKTU_HABIS` | AI terlalu lama menjawab |
+
+## Aturan keamanan yang dijaga kode
+
+- Kalimat AI yang menyarankan mengubah dosis atau menghentikan obat diganti
+  dengan "Untuk mengubah dosis atau menghentikan obat, tanyakan dulu ke dokter."
+- Angka di ringkasan dan laporan yang tidak ada di data masuk `perlu_dicek`.
+- AI-5 hanya menjawab dari etiket; interaksi obat tidak pernah dinilai AI.
+- Sapaan dibatasi daftar tetap supaya nama pasien tidak terkirim.
+
+## Menguji
+
+Tes tanpa internet (Gemini dan Supabase Auth dipalsukan), butuh Node 22.18+ atau 24:
+
+```
+node --test supabase/functions/tests/ai.test.ts
+```
+
+Mencoba langsung ke Gemma dengan data dummy, memakai kunci di `.env` (memakai kuota):
+
+```
+node supabase/functions/tests/coba_langsung.ts lapor_suara "belum, nanti habis makan"
+node supabase/functions/tests/coba_langsung.ts pindai_etiket path/ke/foto_etiket.jpg
+node supabase/functions/tests/coba_langsung.ts ringkasan_mingguan
+node supabase/functions/tests/coba_langsung.ts laporan_dokter
+node supabase/functions/tests/coba_langsung.ts penjelasan_obat "Obat ini untuk apa?"
+```

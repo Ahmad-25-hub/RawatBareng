@@ -48,6 +48,11 @@ Klinik menambah pasien dengan kode undangan pasien (sama dengan kode untuk
 keluarga). Pasien menyetujui, menolak, atau mencabut akses klinik di HP: tab
 **Keluarga → Klinik saya** (`ClinicLinkService`, tabel `clinic_patients`).
 
+## Fitur AI
+
+Semua fitur AI lewat Edge Function `ai` (Gemma 4). Cara memasang secrets,
+deploy, dan memanggilnya dari Flutter ada di `docs/edge_function_ai.md`.
+
 ## Status pemindahan ke Supabase
 
 | Fitur | Status |
