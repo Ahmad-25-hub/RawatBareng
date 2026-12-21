@@ -18,6 +18,7 @@ import '../control/control_page.dart';
 import '../dose/dose_actions.dart';
 import '../dose/voice_answer_sheet.dart';
 import '../health/health_records_page.dart';
+import '../medication/medicine_question_sheet.dart';
 import '../stock/medicine_stock_page.dart';
 
 /// Beranda pasien saat Mode lansia (D8) aktif.
@@ -96,6 +97,19 @@ class ElderlyHomePage extends StatelessWidget {
                   ),
                   icon: const Icon(Icons.monitor_heart_rounded),
                   label: const Text('Catat tensi atau keluhan', style: TextStyle(fontSize: 18)),
+                ),
+                const SizedBox(height: 14),
+                // AI-5: jawaban hanya dari etiket atau brosur, lalu dibacakan.
+                OutlinedButton.icon(
+                  key: const Key('elderly-question-button'),
+                  onPressed: () => showMedicineQuestionSheet(context),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(64),
+                    foregroundColor: AppColors.text,
+                    side: const BorderSide(color: AppColors.text, width: 2),
+                  ),
+                  icon: const Icon(Icons.auto_awesome_rounded),
+                  label: const Text('Tanya soal obat', style: TextStyle(fontSize: 18)),
                 ),
               ],
             ),

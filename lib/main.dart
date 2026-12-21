@@ -13,6 +13,7 @@ import 'screens/patient/patient_shell.dart';
 import 'services/account_service.dart';
 import 'services/clinic_link_service.dart';
 import 'services/control_service.dart';
+import 'services/doctor_report_service.dart';
 import 'services/dose_log_service.dart';
 import 'services/elderly_mode_service.dart';
 import 'services/health_record_service.dart';
@@ -43,10 +44,13 @@ Future<void> main() async {
   // sama setiap aplikasi dibuka.
   await medicationSchedules.init();
   await doseLogs.init();
+  // Salinan AI-3 dan AI-4 dibaca sebelum akun disambungkan, supaya
+  // pemeriksaan pemilik data (useAccount) berlaku sejak aplikasi dibuka.
+  await weeklySummaries.init();
+  await doctorReports.init();
   await connectAccountData();
   await medicineStocks.init();
   await medicationReminders.init();
-  await weeklySummaries.init();
   connectMedicationFeatures();
 
   runApp(const RawatBarengApp());
@@ -65,11 +69,13 @@ Future<void> connectAccountData() async {
     await healthRecords.useAccount(id);
     await controls.useAccount(id);
     await weeklySummaries.useAccount(id);
+    await doctorReports.useAccount(id);
     // "Klinik saya" hanya untuk pasien. Tidak ditunggu, supaya aplikasi
     // tidak tertahan saat internet lambat.
     final user = accounts.currentUser;
     unawaited(clinicLinks.useAccount(user != null && user.role == Role.pasien ? user.id : null));
     prepareWeeklySummary();
+    prepareDoctorReport();
   }
 
   await useCurrentAccount();
@@ -82,6 +88,7 @@ Future<void> connectAccountData() async {
       unawaited(controls.refresh());
       unawaited(clinicLinks.refresh());
       prepareWeeklySummary();
+      prepareDoctorReport();
     },
   );
 }
@@ -95,6 +102,17 @@ void prepareWeeklySummary() {
   if (user == null || user.role != Role.pasien) return;
   if (accounts.linkedUsers(LinkStatus.disetujui).isEmpty) return;
   unawaited(weeklySummaries.ensure(user.id, user.name));
+}
+
+/// AI-4: mulai H-3 sebelum kontrol, HP pasien menyiapkan laporan untuk dokter
+/// (dokumen konsep: "H-3 sebelum kontrol, aplikasi menyiapkan laporan satu
+/// halaman"). Keluarga memicunya saat membuka halaman jadwal kontrol.
+/// Paling banyak sekali per kontrol, dan tidak ditunggu.
+void prepareDoctorReport() {
+  final user = accounts.currentUser;
+  if (user == null || user.role != Role.pasien) return;
+  final next = controls.nextOf(user.id);
+  if (next != null && doctorReports.isDue(next)) unawaited(doctorReports.ensure(next));
 }
 
 /// Setiap jadwal obat (D2) ditambah, diubah, atau dihapus, perkiraan stok

@@ -165,6 +165,56 @@ sehari-hari tidak memakai kuota.
 - Nama pasien tidak dikirim: sapaan dipilih dari gelar di nama (Ibu, Bapak,
   Kakek, Nenek), selain itu "Pasien".
 
+### AI-4 di aplikasi
+
+| File | Isi |
+|---|---|
+| `lib/models/doctor_report.dart` | `ReportPeriod`, `DoctorReportData` (angka dari aplikasi), `DoctorReport`, `DoctorQuestion` |
+| `lib/services/doctor_report_service.dart` | Cari di HP/server, buat lewat AI, perbarui, pertanyaan untuk dokter |
+| `lib/services/doctor_report_remote.dart` | Tabel `doctor_reports` dan `doctor_questions` |
+| `lib/services/doctor_report_pdf.dart` | PDF A4 (paket `pdf`) dan menu bagikan (paket `printing`) |
+| `lib/screens/control/doctor_report_card.dart` | Kartu "Laporan untuk dokter" di halaman Jadwal kontrol |
+| `lib/screens/control/doctor_report_page.dart` | Laporan di HP dan tombol Bagikan PDF |
+| `supabase/migrations/20261221000000_laporan_dokter.sql` | Tabel dan RLS |
+
+- **Mulai H-3** sebelum kontrol, HP pasien menyiapkan laporan saat aplikasi
+  dibuka (`prepareDoctorReport` di `main.dart`). Keluarga memicunya saat
+  membuka halaman Jadwal kontrol. Sebelum H-3 ada tombol **Siapkan sekarang**.
+- **Periode**: sejak sehari setelah kontrol terakhir sampai hari laporan dibuat,
+  paling lama 30 hari, karena catatan minum di HP hanya 35 hari terakhir.
+- Angka kepatuhan, rata-rata, tertinggi, terendah, serta nilai awal dan akhir
+  tensi atau gula darah dihitung aplikasi dan disimpan bersama laporan. AI hanya
+  menulis kalimat kepatuhan, tren, daftar keluhan, dan pertanyaan.
+- **Pertanyaan untuk dokter** bisa ditambahkan pasien dan keluarga kapan saja
+  sebelum kontrol. Yang ditambahkan setelah laporan dibuat ditandai
+  "Tambahan" dan tetap tercetak di PDF. **Perbarui dengan catatan terbaru**
+  menyusun ulang laporan (memakai satu request AI).
+- Laporan dibuat sekali per jadwal kontrol. Jika HP lain lebih dulu menyimpan,
+  laporan itu yang dipakai.
+- Jika AI gagal, ada tombol **Coba lagi** dan **Lihat tanpa AI**. Laporan tanpa
+  AI memakai angka dan daftar yang sama, dengan kalimat sederhana dari data.
+- PDF memuat nama pasien karena dibuat di HP untuk dokter. Nama pasien tidak
+  pernah dikirim ke AI. Font bawaan PDF hanya memuat huruf Latin-1, jadi tanda
+  baca lain dari AI diganti (`pdfSafe`).
+
+### AI-5 di aplikasi
+
+| File | Isi |
+|---|---|
+| `lib/models/medicine_answer.dart` | `MedicineAnswer` dan contoh pertanyaan |
+| `lib/services/ai_service.dart` | `explainMedicine(pertanyaan, photo:)` |
+| `lib/screens/medication/medicine_question_sheet.dart` | Lembar "Tanya soal obat" |
+
+- Dibuka dari menu **Tanya Obat** di beranda, tombol **Tanya soal obat** di
+  mode lansia, dan **Tanya soal obat ini** di lembar detail dosis.
+- Pasien memotret etiket apotek atau brosur (diperkecil seperti AI-1), lalu
+  bertanya dengan suara atau ketikan, atau memilih contoh pertanyaan. Foto yang
+  sama dipakai untuk pertanyaan berikutnya.
+- Jawaban dibacakan (flutter_tts). Jika tidak tertulis di etiket, jawabannya
+  "tidak tercantum, tanyakan ke apoteker", ditampilkan dengan warna oranye.
+  Pertanyaan soal minum beberapa obat bersamaan dijawab Edge Function tanpa AI.
+- Tidak ada yang disimpan: setiap pertanyaan memakai satu request AI.
+
 ## Format permintaan dan hasil
 
 Permintaan selalu `{"fitur": "...", "masukan": {...}}`. Berhasil:

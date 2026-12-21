@@ -8,6 +8,7 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/health_widgets.dart';
 import '../../widgets/medication_widgets.dart';
+import '../medication/medicine_question_sheet.dart';
 import 'voice_answer_sheet.dart';
 
 /// Mencatat jawaban pasien untuk satu dosis (D4), lalu meneruskannya ke
@@ -156,6 +157,15 @@ void showDoseSheet(BuildContext context, Dose dose) {
                 ),
               ] else
                 FilledButton(onPressed: () => Navigator.pop(sheetContext), child: const Text('Tutup')),
+              TextButton.icon(
+                key: const Key('dose-question-button'),
+                onPressed: () {
+                  Navigator.pop(sheetContext);
+                  showMedicineQuestionSheet(context, medicineName: dose.schedule.displayName);
+                },
+                icon: const Icon(Icons.auto_awesome_rounded),
+                label: const Text('Tanya soal obat ini'),
+              ),
             ],
           ),
         ),

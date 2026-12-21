@@ -25,13 +25,7 @@ class WeekPeriod {
   List<DateTime> get days => [for (var i = 0; i < 7; i++) DateTime(start.year, start.month, start.day + i)];
 
   /// Contoh: "7–13 Des 2026", atau "30 Nov – 6 Des 2026".
-  String get label {
-    final endText = formatShortDate(end);
-    if (start.month == end.month && start.year == end.year) return '${start.day}–$endText';
-    final startText = formatShortDate(start);
-    final startShort = start.year == end.year ? startText.substring(0, startText.lastIndexOf(' ')) : startText;
-    return '$startShort – $endText';
-  }
+  String get label => dateRangeLabel(start, end);
 
   /// Contoh: "2026-12-07".
   String get startKey => isoDate(start);
@@ -42,10 +36,6 @@ class WeekPeriod {
   @override
   int get hashCode => start.hashCode;
 }
-
-/// "2026-12-07"
-String isoDate(DateTime date) =>
-    '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
 
 /// Catatan satu obat dalam seminggu.
 class MedicineWeek {

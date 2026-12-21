@@ -4,7 +4,9 @@ import 'dart:typed_data';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../models/doctor_report.dart';
 import '../models/label_scan.dart';
+import '../models/medicine_answer.dart';
 import '../models/voice_answer.dart';
 import '../models/weekly_summary.dart';
 import '../supabase_config.dart';
@@ -42,6 +44,12 @@ class AiService {
 
   /// AI-1: membaca foto etiket obat dari apotek.
   Future<LabelScanResult> scanLabel(Uint8List photo) async {
+    final result = await _call('pindai_etiket', _photoInput(photo));
+    return LabelScanResult.fromJson(result);
+  }
+
+  /// Foto untuk Edge Function: `gambar` (base64) dan `tipe_gambar`.
+  static Map<String, dynamic> _photoInput(Uint8List photo) {
     final mimeType = imageTypeOf(photo);
     if (mimeType == null) {
       throw const AiException(
@@ -51,11 +59,7 @@ class AiService {
     if (photo.length > maxPhotoBytes) {
       throw const AiException('Foto terlalu besar. Coba ambil foto lagi.');
     }
-    final result = await _call('pindai_etiket', {
-      'gambar': base64Encode(photo),
-      'tipe_gambar': mimeType,
-    });
-    return LabelScanResult.fromJson(result);
+    return {'gambar': base64Encode(photo), 'tipe_gambar': mimeType};
   }
 
   /// AI-2: memahami jawaban pasien yang tidak cocok dengan kata kunci di HP.
@@ -79,6 +83,36 @@ class AiService {
     final text = result['ringkasan'];
     if (text is! String || text.trim().isEmpty) throw const AiException(_general);
     return result;
+  }
+
+  /// AI-4: menuliskan catatan sejak kontrol terakhir menjadi laporan satu
+  /// halaman untuk dokter. Angkanya sudah dihitung aplikasi ([data]).
+  Future<Map<String, dynamic>> doctorReport(DoctorReportData data) async {
+    final result = await _call('laporan_dokter', data.toAiInput());
+    final adherence = result['kepatuhan'];
+    final trend = result['tren'];
+    if (adherence is! String || adherence.trim().isEmpty || trend is! String || trend.trim().isEmpty) {
+      throw const AiException(_general);
+    }
+    return result;
+  }
+
+  /// AI-5: menjawab pertanyaan pasien hanya dari foto etiket atau brosur
+  /// ([photo]) atau dari teksnya ([labelText]).
+  Future<MedicineAnswer> explainMedicine(String question, {Uint8List? photo, String? labelText}) async {
+    final text = question.trim();
+    if (text.isEmpty) throw const AiException('Tulis atau ucapkan pertanyaannya dulu.');
+    final label = labelText?.trim() ?? '';
+    if (photo == null && label.isEmpty) {
+      throw const AiException('Foto etiket atau brosur obat dulu. Jawaban hanya diambil dari situ.');
+    }
+    final result = await _call('penjelasan_obat', {
+      // Batas Edge Function: 300 dan 6000 karakter.
+      'pertanyaan': text.length > 300 ? text.substring(0, 300) : text,
+      if (label.isNotEmpty) 'teks_etiket': label.length > 6000 ? label.substring(0, 6000) : label,
+      if (photo != null) ..._photoInput(photo),
+    });
+    return MedicineAnswer.fromAi(result);
   }
 
   /// Jenis gambar dari beberapa byte pertamanya. Null kalau bukan JPEG, PNG,

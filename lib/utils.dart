@@ -15,6 +15,21 @@ String formatDate(DateTime date) =>
 String formatShortDate(DateTime date) =>
     '${date.day} ${_months[date.month - 1].substring(0, 3)} ${date.year}';
 
+/// Contoh: "7–13 Des 2026", "30 Nov – 6 Des 2026", atau
+/// "29 Des 2025 – 4 Jan 2026".
+String dateRangeLabel(DateTime start, DateTime end) {
+  final endText = formatShortDate(end);
+  if (dateOnly(start) == dateOnly(end)) return endText;
+  if (start.month == end.month && start.year == end.year) return '${start.day}–$endText';
+  final startText = formatShortDate(start);
+  final startShort = start.year == end.year ? startText.substring(0, startText.lastIndexOf(' ')) : startText;
+  return '$startShort – $endText';
+}
+
+/// Contoh: "2026-12-07".
+String isoDate(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
 /// Contoh: "Sen"
 String shortDay(DateTime date) => _shortDays[date.weekday - 1];
 

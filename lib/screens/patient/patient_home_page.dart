@@ -19,6 +19,7 @@ import '../dose/dose_actions.dart';
 import '../dose/voice_answer_sheet.dart';
 import '../health/health_records_page.dart';
 import '../medication/medication_schedule_page.dart';
+import '../medication/medicine_question_sheet.dart';
 import '../reminder/reminder_page.dart';
 import '../stock/medicine_stock_page.dart';
 
@@ -410,7 +411,7 @@ class _MenuGrid extends StatelessWidget {
       (Icons.monitor_heart_rounded, 'Kesehatan', AppColors.blue, () => openHealthRecords(context, patient)),
       (Icons.event_available_rounded, 'Kontrol', AppColors.green, () => openControlPage(context, patient)),
       (Icons.people_alt_rounded, 'Keluarga', AppColors.primary, onOpenFamily),
-      (Icons.auto_awesome_rounded, 'Tanya Obat', AppColors.pink, () => showSoon(context, 'Tanya obat')),
+      (Icons.auto_awesome_rounded, 'Tanya Obat', AppColors.pink, () => showMedicineQuestionSheet(context)),
     ];
 
     return GridView.count(

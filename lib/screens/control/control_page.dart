@@ -8,6 +8,7 @@ import '../../utils.dart';
 import '../../widgets/common.dart';
 import '../../widgets/health_widgets.dart';
 import 'control_form_screen.dart';
+import 'doctor_report_card.dart';
 
 void openControlPage(BuildContext context, AppUser patient, {bool readOnly = false}) {
   Navigator.push(
@@ -64,6 +65,10 @@ class ControlPage extends StatelessWidget {
                     )
                   else ...[
                     _NextControlCard(patient: patient, visit: upcoming.first, readOnly: readOnly),
+                    const SizedBox(height: 16),
+                    // AI-4: pasien dan keluarga sama-sama bisa membuka laporan
+                    // dan menambahkan pertanyaan untuk dokter.
+                    DoctorReportCard(patient: patient, visit: upcoming.first),
                     if (upcoming.length > 1) ...[
                       const SectionTitle('Jadwal lainnya'),
                       for (final visit in upcoming.skip(1))
@@ -80,7 +85,8 @@ class ControlPage extends StatelessWidget {
                   const InfoNote(
                     icon: Icons.notifications_active_rounded,
                     text: 'Mulai H-7 sebelum kontrol, pasien dan keluarga diingatkan '
-                        'untuk mengurus surat rujukan.',
+                        'untuk mengurus surat rujukan. Mulai H-3, laporan untuk dokter '
+                        'disiapkan otomatis.',
                   ),
                 ],
               );
