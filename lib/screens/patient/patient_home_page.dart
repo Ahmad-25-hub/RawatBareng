@@ -16,6 +16,7 @@ import '../../widgets/health_widgets.dart';
 import '../../widgets/stock_widgets.dart';
 import '../control/control_page.dart';
 import '../dose/dose_actions.dart';
+import '../dose/voice_answer_sheet.dart';
 import '../health/health_records_page.dart';
 import '../medication/medication_schedule_page.dart';
 import '../reminder/reminder_page.dart';
@@ -61,6 +62,7 @@ class PatientHomePage extends StatelessWidget {
                   hasDoses: doses.isNotEmpty,
                   allTaken: doses.isNotEmpty && taken == doses.length,
                   onAnswer: (status) => answerDose(context, nextDose!, status),
+                  onVoice: () => showVoiceAnswerSheet(context, nextDose!),
                   onOpenSchedule: () => openMedicationSchedule(context, user),
                 ),
                 if (doses.isNotEmpty) ...[
@@ -132,6 +134,7 @@ class _NextDoseCard extends StatelessWidget {
     required this.hasDoses,
     required this.allTaken,
     required this.onAnswer,
+    required this.onVoice,
     required this.onOpenSchedule,
   });
 
@@ -143,6 +146,9 @@ class _NextDoseCard extends StatelessWidget {
   /// True jika semua dosis hari ini sudah diminum.
   final bool allTaken;
   final ValueChanged<DoseStatus> onAnswer;
+
+  /// Menjawab dengan suara (AI-2).
+  final VoidCallback onVoice;
   final VoidCallback onOpenSchedule;
 
   @override
@@ -246,6 +252,19 @@ class _NextDoseCard extends StatelessWidget {
                             const SizedBox(width: 10),
                           ],
                           Expanded(child: _GhostButton('Lewati', () => onAnswer(DoseStatus.dilewati))),
+                          const SizedBox(width: 10),
+                          IconButton(
+                            key: const Key('voice-answer-button'),
+                            tooltip: 'Jawab dengan suara',
+                            onPressed: onVoice,
+                            style: IconButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              backgroundColor: Colors.white.withValues(alpha: 0.12),
+                              side: const BorderSide(color: Colors.white54, width: 1.5),
+                              minimumSize: const Size(48, 48),
+                            ),
+                            icon: const Icon(Icons.mic_rounded),
+                          ),
                         ],
                       ),
                     ],

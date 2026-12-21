@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../data/sample_data.dart';
 import '../../models/app_user.dart';
 import '../../models/dose_log.dart';
 import '../../models/family_link.dart';
@@ -21,6 +20,7 @@ import '../health/health_records_page.dart';
 import '../medication/medication_schedule_page.dart';
 import '../stock/medicine_stock_page.dart';
 import 'link_patient_screen.dart';
+import 'weekly_summary_sheet.dart';
 
 /// Dashboard keluarga: memantau kondisi pasien yang sudah tertaut.
 class FamilyHomePage extends StatefulWidget {
@@ -74,7 +74,8 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
                   ],
                   _PatientHeroCard(patient: patient),
                   const SizedBox(height: 16),
-                  _AiSummaryBanner(patient: patient),
+                  // AI-3: ringkasan mingguan, dibuat sekali lalu disimpan di Supabase.
+                  WeeklySummaryBanner(patient: patient),
                   if (missed.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     _MissedDoseBanner(patientName: patient.shortName, missed: missed),
@@ -366,136 +367,6 @@ class _Stat extends StatelessWidget {
       ],
     );
   }
-}
-
-/// Pita bergaris gradasi yang membuka ringkasan AI mingguan.
-class _AiSummaryBanner extends StatelessWidget {
-  const _AiSummaryBanner({required this.patient});
-
-  final AppUser patient;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => showAiSummary(context, patient),
-      child: Container(
-        padding: const EdgeInsets.all(1.5),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
-          gradient: const LinearGradient(colors: [AppColors.primaryLight, AppColors.pink]),
-        ),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(18.5),
-          ),
-          child: Row(
-            children: [
-              const Icon(Icons.auto_awesome_rounded, color: AppColors.primary, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  'Ringkasan AI minggu ini siap',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600),
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Text('Baca', style: TextStyle(color: AppColors.orange, fontWeight: FontWeight.w700)),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Lembar bawah berisi ringkasan AI (contoh; nanti dibuat oleh fitur AI-3).
-void showAiSummary(BuildContext context, AppUser patient) {
-  showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (context) => Container(
-      margin: const EdgeInsets.all(12),
-      padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(32),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFEFE9FF), Colors.white],
-          stops: [0, 0.35],
-        ),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: AppColors.primaryGradient,
-                boxShadow: [BoxShadow(color: Color(0x557C5CFC), blurRadius: 20, offset: Offset(0, 8))],
-              ),
-              child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 30),
-            ),
-            const SizedBox(height: 16),
-            const Text('Ringkasan AI', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text('Ringkasan untuk ', style: TextStyle(color: AppColors.textSoft)),
-                Avatar(name: patient.name, size: 22),
-                const SizedBox(width: 6),
-                Text(patient.shortName, style: const TextStyle(fontWeight: FontWeight.w700)),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Text(
-              SampleData.weeklySummary(patient.shortName, doseLogs.adherenceOf(patient.id)),
-              style: const TextStyle(fontSize: 15.5, height: 1.6),
-            ),
-            const SizedBox(height: 20),
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: Text('Saran untuk minggu depan', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-            ),
-            const SizedBox(height: 10),
-            for (final tip in SampleData.suggestions)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(Icons.check_circle_rounded, color: AppColors.green, size: 18),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(tip, style: const TextStyle(height: 1.4))),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 8),
-            const Text(
-              'Disusun AI dari catatan 7 hari terakhir. Bukan nasihat medis.',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, color: AppColors.textSoft),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Mengerti'),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
 }
 
 /// Tujuh lingkaran berwarna untuk riwayat minum obat seminggu (data D4).

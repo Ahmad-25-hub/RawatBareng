@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/label_scan.dart';
+import '../models/voice_answer.dart';
+import '../models/weekly_summary.dart';
 import '../supabase_config.dart';
 
 /// Galat dari fitur AI. [message] aman ditampilkan ke pengguna.
@@ -54,6 +56,29 @@ class AiService {
       'tipe_gambar': mimeType,
     });
     return LabelScanResult.fromJson(result);
+  }
+
+  /// AI-2: memahami jawaban pasien yang tidak cocok dengan kata kunci di HP.
+  /// [medicine] berisi nama dan kekuatan obat saja, tanpa nama pasien.
+  Future<VoiceAnswer> understandVoice(String transcript, {String? medicine}) async {
+    final text = transcript.trim();
+    if (text.isEmpty) throw const AiException('Jawaban belum terdengar. Coba ulangi.');
+    final result = await _call('lapor_suara', {
+      // Batas Edge Function: 300 dan 80 karakter.
+      'teks': text.length > 300 ? text.substring(0, 300) : text,
+      if (medicine != null && medicine.trim().isNotEmpty)
+        'obat': medicine.trim().length > 80 ? medicine.trim().substring(0, 80) : medicine.trim(),
+    });
+    return VoiceAnswer.fromAi(result, text);
+  }
+
+  /// AI-3: menuliskan angka seminggu yang sudah dihitung aplikasi menjadi
+  /// 3–5 kalimat dan saran untuk keluarga.
+  Future<Map<String, dynamic>> weeklySummary(WeeklyDigest digest, {required String greeting}) async {
+    final result = await _call('ringkasan_mingguan', digest.toAiInput(greeting));
+    final text = result['ringkasan'];
+    if (text is! String || text.trim().isEmpty) throw const AiException(_general);
+    return result;
   }
 
   /// Jenis gambar dari beberapa byte pertamanya. Null kalau bukan JPEG, PNG,

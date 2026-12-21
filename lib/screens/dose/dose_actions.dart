@@ -8,17 +8,27 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/health_widgets.dart';
 import '../../widgets/medication_widgets.dart';
+import 'voice_answer_sheet.dart';
 
 /// Mencatat jawaban pasien untuk satu dosis (D4), lalu meneruskannya ke
 /// pengingat (D3) dan stok (D5):
 /// - Sudah minum: pengingat dibatalkan, stok berkurang satu kali saja.
 /// - Tunda: pengingat baru dipasang 30 menit lagi.
 /// - Lewati: pengingat dibatalkan, stok tidak berubah.
-Future<void> answerDose(BuildContext context, Dose dose, DoseStatus answer) async {
+///
+/// [confirmSkip] false jika pasien sudah mengonfirmasi "Lewati" di tempat lain
+/// (misalnya jawaban suara AI-2). [messagePrefix] ditambahkan di depan pesan.
+Future<void> answerDose(
+  BuildContext context,
+  Dose dose,
+  DoseStatus answer, {
+  bool confirmSkip = true,
+  String messagePrefix = '',
+}) async {
   final scheduled = dose.scheduled;
   final schedule = dose.schedule;
 
-  if (answer == DoseStatus.dilewati) {
+  if (answer == DoseStatus.dilewati && confirmSkip) {
     final ok = await confirmDialog(
       context,
       title: 'Lewati dosis ini?',
@@ -61,7 +71,7 @@ Future<void> answerDose(BuildContext context, Dose dose, DoseStatus answer) asyn
     default:
       return;
   }
-  if (context.mounted) showMessage(context, message);
+  if (context.mounted) showMessage(context, '$messagePrefix$message');
 }
 
 /// Lembar bawah saat pasien mengetuk satu dosis di "Jadwal hari ini".
@@ -134,6 +144,15 @@ void showDoseSheet(BuildContext context, Dose dose) {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 4),
+                TextButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    showVoiceAnswerSheet(context, dose);
+                  },
+                  icon: const Icon(Icons.mic_rounded),
+                  label: const Text('Jawab dengan suara'),
                 ),
               ] else
                 FilledButton(onPressed: () => Navigator.pop(sheetContext), child: const Text('Tutup')),

@@ -5,6 +5,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'models/app_user.dart';
+import 'models/family_link.dart';
 import 'models/medication_reminder.dart';
 import 'screens/auth/welcome_screen.dart';
 import 'screens/family/family_shell.dart';
@@ -18,6 +19,7 @@ import 'services/health_record_service.dart';
 import 'services/medication_reminder_service.dart';
 import 'services/medication_schedule_service.dart';
 import 'services/medicine_stock_service.dart';
+import 'services/weekly_summary_service.dart';
 import 'supabase_config.dart';
 import 'theme.dart';
 
@@ -44,6 +46,7 @@ Future<void> main() async {
   await connectAccountData();
   await medicineStocks.init();
   await medicationReminders.init();
+  await weeklySummaries.init();
   connectMedicationFeatures();
 
   runApp(const RawatBarengApp());
@@ -61,10 +64,12 @@ Future<void> connectAccountData() async {
     await doseLogs.useAccount(id);
     await healthRecords.useAccount(id);
     await controls.useAccount(id);
+    await weeklySummaries.useAccount(id);
     // "Klinik saya" hanya untuk pasien. Tidak ditunggu, supaya aplikasi
     // tidak tertahan saat internet lambat.
     final user = accounts.currentUser;
     unawaited(clinicLinks.useAccount(user != null && user.role == Role.pasien ? user.id : null));
+    prepareWeeklySummary();
   }
 
   await useCurrentAccount();
@@ -76,8 +81,20 @@ Future<void> connectAccountData() async {
       unawaited(healthRecords.refresh());
       unawaited(controls.refresh());
       unawaited(clinicLinks.refresh());
+      prepareWeeklySummary();
     },
   );
+}
+
+/// AI-3: HP pasien yang punya keluarga ikut menyiapkan ringkasan mingguan
+/// begitu minggunya selesai, karena HP pasien punya data stok (D5) yang tidak
+/// ada di HP keluarga. Jika keluarga lebih dulu membuatnya, ringkasan itu yang
+/// dipakai. Paling banyak sekali per minggu, dan tidak ditunggu.
+void prepareWeeklySummary() {
+  final user = accounts.currentUser;
+  if (user == null || user.role != Role.pasien) return;
+  if (accounts.linkedUsers(LinkStatus.disetujui).isEmpty) return;
+  unawaited(weeklySummaries.ensure(user.id, user.name));
 }
 
 /// Setiap jadwal obat (D2) ditambah, diubah, atau dihapus, perkiraan stok

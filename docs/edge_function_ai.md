@@ -104,6 +104,67 @@ Tanggal selesai yang dihitung dari jumlah obat selalu kuning. Dosis pecahan
 seperti ½ tablet tidak dibulatkan: kolomnya kuning dan aturannya ditulis di
 catatan.
 
+### AI-2 di aplikasi
+
+| File | Isi |
+|---|---|
+| `lib/models/voice_answer.dart` | `VoiceAnswer`, kata kunci di HP (`matchVoiceKeywords`) |
+| `lib/services/speech_service.dart` | `SpeechInput`: pengenal suara bawaan HP lewat `speech_to_text`, bahasa Indonesia |
+| `lib/services/ai_service.dart` | `understandVoice(teks, medicine:)` untuk kalimat yang tidak jelas |
+| `lib/screens/dose/voice_answer_sheet.dart` | Lembar "Jawab dengan suara" dan `applyVoiceAction` |
+
+Alur: tombol mikrofon di kartu **Obat berikutnya**, kartu besar **mode
+lansia**, atau lembar detail dosis → pasien bicara → teks dicocokkan dulu
+dengan kata kunci di HP ("sudah", "udah", "sampun", "nanti habis makan",
+"lewati"). Hanya kalimat yang tidak cocok yang dikirim ke AI, jadi jawaban
+sehari-hari tidak memakai kuota.
+
+- Hasilnya selalu ditampilkan dulu ("Sudah minum", "Tunda", "Ada keluhan") dan
+  baru dicatat setelah pasien menekan tombol. Tombol Sudah/Tunda/Lewati biasa
+  selalu ada di bawahnya, jadi pasien tetap bisa menjawab saat AI gagal atau lambat.
+- **Keluhan** ("pusing, jadi belum") disimpan ke catatan kesehatan (D7), lalu
+  dosis ditunda (atau dicatat sudah diminum kalau pasien menyebut "sudah").
+  Keluarga melihatnya di kartu **Keluhan terakhir**.
+- **Tunda selalu 30 menit**, sama dengan tombol Tunda. `tunda_menit` dari AI
+  sengaja tidak dipakai karena catat minum (D4) dan dashboard klinik menganggap
+  dosis yang ditunda terlewat 1 jam setelah ditunda.
+- Sebelum jam minumnya tiba, "nanti" tidak menunda apa pun, supaya pengingat
+  jam aslinya tidak ikut terhapus.
+- Kalau HP tidak punya pengenal suara atau izin mikrofon ditolak, pasien bisa
+  mengetik jawabannya.
+- Izin: `RECORD_AUDIO` dan query `RecognitionService` di `AndroidManifest.xml`,
+  `NSMicrophoneUsageDescription` dan `NSSpeechRecognitionUsageDescription` di
+  `Info.plist`.
+
+### AI-3 di aplikasi
+
+| File | Isi |
+|---|---|
+| `lib/models/weekly_summary.dart` | `WeekPeriod` (Senin–Minggu), `WeeklyDigest` (angka seminggu), `WeeklySummary` |
+| `lib/services/weekly_summary_service.dart` | Cari di HP/server, buat sekali lewat AI, simpan |
+| `lib/services/weekly_summary_remote.dart` | Tabel `weekly_summaries` |
+| `lib/screens/family/weekly_summary_sheet.dart` | Pita di beranda keluarga dan lembar ringkasan |
+| `supabase/migrations/20261217000000_ringkasan_mingguan.sql` | Tabel dan RLS |
+
+- Satu ringkasan per pasien per minggu Senin–Minggu. Ringkasan minggu berjalan
+  tersedia mulai **Minggu pukul 20.00** (dokumen konsep: keluarga menerima
+  ringkasan setiap Minggu malam); sebelum itu yang tampil ringkasan minggu lalu.
+- Angka dihitung aplikasi dari dosis yang sudah selesai (diminum, dilewati,
+  atau tidak dijawab). AI hanya menuliskannya. Kotak angka di lembar ringkasan
+  selalu memakai hitungan aplikasi; peringatan `perlu_dicek` ditampilkan
+  sebagai kotak **Periksa lagi**.
+- Yang membuat: HP keluarga saat membuka beranda, atau HP pasien (yang punya
+  keluarga tertaut) saat aplikasi dibuka. HP pasien punya data stok (D5) yang
+  belum ada di server. Siapa pun yang lebih dulu menyimpan, ringkasan itu yang
+  dibaca semua orang; tabel tidak bisa diubah setelah terisi.
+- Sebelum menghitung, data terbaru diambil dulu dari server supaya ringkasan
+  yang disimpan permanen tidak dihitung dari salinan lama.
+- Kalau tidak ada dosis yang selesai minggu itu, AI tidak dipanggil. Kalau AI
+  gagal, pita menampilkan pesan dan tombol **Coba lagi**; tidak dicoba ulang
+  otomatis supaya kuota tidak habis.
+- Nama pasien tidak dikirim: sapaan dipilih dari gelar di nama (Ibu, Bapak,
+  Kakek, Nenek), selain itu "Pasien".
+
 ## Format permintaan dan hasil
 
 Permintaan selalu `{"fitur": "...", "masukan": {...}}`. Berhasil:

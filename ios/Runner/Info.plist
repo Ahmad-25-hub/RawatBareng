@@ -6,6 +6,10 @@
 	<string>Kamera dipakai untuk memotret etiket obat agar jadwal minum terisi otomatis.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Galeri dipakai untuk memilih foto etiket obat.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Mikrofon dipakai saat Anda menjawab pengingat obat dengan suara.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Pengenal suara mengubah jawaban Anda (misalnya "sudah" atau "nanti habis makan") menjadi teks.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

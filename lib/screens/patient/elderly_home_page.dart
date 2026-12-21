@@ -16,6 +16,7 @@ import '../../widgets/health_widgets.dart';
 import '../../widgets/stock_widgets.dart';
 import '../control/control_page.dart';
 import '../dose/dose_actions.dart';
+import '../dose/voice_answer_sheet.dart';
 import '../health/health_records_page.dart';
 import '../stock/medicine_stock_page.dart';
 
@@ -224,6 +225,19 @@ class _BigDoseCard extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+          // AI-2: cukup bilang "sudah", "nanti habis makan", atau keluhannya.
+          OutlinedButton.icon(
+            key: const Key('voice-answer-button'),
+            onPressed: () => showVoiceAnswerSheet(context, dose),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(60),
+              foregroundColor: AppColors.primary,
+              side: const BorderSide(color: AppColors.primary, width: 2),
+            ),
+            icon: const Icon(Icons.mic_rounded, size: 28),
+            label: const Text('Jawab dengan suara', style: TextStyle(fontSize: 18)),
           ),
         ],
       ),

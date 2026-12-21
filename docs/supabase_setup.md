@@ -8,7 +8,8 @@
    3. `supabase/migrations/20261211000000_realtime_jadwal_obat.sql`
    4. `supabase/migrations/20261212000000_lindungi_jawaban_minum.sql`
    5. `supabase/migrations/20261213000000_nama_klinik_untuk_keluarga.sql`
-   6. `supabase/seed_demo.sql` (akun demo, jadwal obat, riwayat minum 7 hari,
+   6. `supabase/migrations/20261217000000_ringkasan_mingguan.sql` (AI-3)
+   7. `supabase/seed_demo.sql` (akun demo, jadwal obat, riwayat minum 7 hari,
       catatan kesehatan, jadwal kontrol;
       kata sandi `demo123`). Termasuk `dewi@demo.com` (kode `DEWI24`), pasien
       yang sengaja belum tertaut ke klinik untuk mencoba **Tambah pasien**.
@@ -53,6 +54,10 @@ keluarga). Pasien menyetujui, menolak, atau mencabut akses klinik di HP: tab
 Semua fitur AI lewat Edge Function `ai` (Gemma 4). Cara memasang secrets,
 deploy, dan memanggilnya dari Flutter ada di `docs/edge_function_ai.md`.
 
+AI-3 Ringkasan mingguan butuh tabel `weekly_summaries`
+(`20261217000000_ringkasan_mingguan.sql`). Tanpa tabel itu ringkasan tetap
+dibuat, tetapi hanya tersimpan di HP yang membuatnya.
+
 ## Status pemindahan ke Supabase
 
 | Fitur | Status |
@@ -64,6 +69,7 @@ deploy, dan memanggilnya dari Flutter ada di `docs/edge_function_ai.md`.
 | D6 Jadwal kontrol | Supabase (`ControlService`), pola D2; klinik juga bisa membuat jadwal |
 | D7 Catatan kesehatan | Supabase (`HealthRecordService`), antrean kirim saat offline |
 | D3 Pengingat, D8 Mode lansia | tetap di HP (khusus perangkat) |
+| AI-3 Ringkasan mingguan | Supabase (`WeeklySummaryService`), dibuat sekali per pasien per minggu |
 
 Saat memindahkan sebuah service:
 

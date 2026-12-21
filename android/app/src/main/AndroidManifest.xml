@@ -8,6 +8,8 @@
     <!-- Dipakai untuk alarm obat yang tepat waktu. Jika tidak diberikan,
          aplikasi otomatis memakai jadwal inexact. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <!-- AI-2 Lapor suara: pasien menjawab pengingat dengan suara (speech_to_text). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
 
     <application
         android:label="RawatBareng"
@@ -66,6 +68,10 @@
         <!-- Mode lansia (D8): membacakan pengingat dengan flutter_tts -->
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
+        <!-- AI-2: pengenal suara bawaan HP (speech_to_text, Android 11+) -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
         </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
