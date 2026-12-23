@@ -251,8 +251,8 @@ class _ScanReply {
   final Object? error;
 }
 
-/// Dialog tunggu selama AI membaca foto. Gemma 4 butuh 15–60 detik, kadang
-/// sampai 2 menit, jadi pengguna selalu bisa memilih isi manual.
+/// Dialog tunggu selama AI membaca foto. Biasanya beberapa detik, tetapi
+/// bisa sampai 2 menit saat AI ramai, jadi pengguna selalu bisa memilih isi manual.
 class _ScanningDialog extends StatefulWidget {
   const _ScanningDialog({required this.request});
 
@@ -288,8 +288,8 @@ class _ScanningDialogState extends State<_ScanningDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final status = seconds < 30
-        ? 'Biasanya 15–60 detik.'
+    final status = seconds < 15
+        ? 'Biasanya beberapa detik.'
         : 'AI sedang ramai, masih mencoba…';
     return PopScope(
       canPop: false,

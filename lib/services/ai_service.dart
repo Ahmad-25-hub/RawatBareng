@@ -183,7 +183,7 @@ class AiService {
     return null;
   }
 
-  /// Gemma 4 kadang butuh 2 menit saat ramai; Edge Function berhenti di 150
+  /// AI kadang butuh 2 menit saat ramai; Edge Function berhenti di 150
   /// detik, jadi aplikasi menunggu sedikit lebih lama dari itu.
   static const _timeout = Duration(seconds: 160);
 

@@ -19,7 +19,7 @@ enum ReportStatus {
   /// Sedang dicari di HP dan di server.
   checking,
 
-  /// AI sedang menyusun laporan (15–60 detik, kadang lebih).
+  /// AI sedang menyusun laporan (beberapa detik, lebih lama saat ramai).
   generating,
   ready,
 

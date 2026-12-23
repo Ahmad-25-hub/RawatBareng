@@ -136,7 +136,7 @@ class _VoiceReportSheetState extends State<VoiceReportSheet> {
   /// diucapkan ulang.
   var _canResend = false;
 
-  /// AI belum menjawab setelah 30 detik.
+  /// AI belum menjawab setelah 15 detik.
   var _slow = false;
   Timer? _slowTimer;
 
@@ -218,7 +218,7 @@ class _VoiceReportSheetState extends State<VoiceReportSheet> {
     }
 
     _slowTimer?.cancel();
-    _slowTimer = Timer(const Duration(seconds: 30), () {
+    _slowTimer = Timer(const Duration(seconds: 15), () {
       if (mounted && attempt == _attempt) setState(() => _slow = true);
     });
     setState(() {
@@ -423,7 +423,7 @@ class _VoiceReportSheetState extends State<VoiceReportSheet> {
     ),
     const SizedBox(height: 4),
     const Text(
-      'Biasanya 15–60 detik.',
+      'Biasanya beberapa detik.',
       textAlign: TextAlign.center,
       style: TextStyle(color: AppColors.textSoft),
     ),

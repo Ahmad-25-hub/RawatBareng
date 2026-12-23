@@ -9,43 +9,50 @@ kunci Gemini hanya ada di Edge Function Secrets.
 | `index.ts` | Pintu masuk Deno, membaca secrets |
 | `handler.ts` | Alur permintaan: cek login, cek masukan, panggil AI, kirim hasil |
 | `pengguna.ts` | Memastikan pemanggil sudah login (bukan sekadar membawa publishable key) |
-| `gemma.ts` | Panggilan ke Gemma 4 dengan model cadangan, lalu Hydrogen sebagai cadangan terakhir |
+| `model.ts` | Urutan model AI, aturan tiap model, dan perpindahan ke model cadangan |
 | `fitur.ts` | Prompt, pemeriksaan masukan, dan pemeriksaan JSON tiap fitur |
 | `aman.ts` | Penyaring kalimat soal dosis dan pemeriksa angka |
 
 ## Model
 
-| Variabel | Bawaan | Dipakai untuk |
-|---|---|---|
-| `GEMMA_MODEL` | `gemma-4-26b-a4b-it` | Fitur teks: AI-2, AI-3, AI-4, AI-5 tanpa foto |
-| `GEMMA_VISION_MODEL` | `gemma-4-31b-it` | Fitur foto: AI-1, AI-5 dengan foto |
-| `GEMINI_FALLBACK_MODEL` | `gemini-4-hydrogen` | Cadangan terakhir kalau semua Gemma gagal. Isi `off` untuk mematikan |
+Semua fitur, teks maupun foto, memakai urutan yang sama:
 
-Urutan percobaan, paling banyak 5 panggilan dalam 130 detik (batas Edge
-Function gratis 150 detik):
+| Urutan | Model | Batas waktu | Alasan |
+|---|---|---|---|
+| 1 | `gemini-3.5-flash-lite` | 15 detik | Paling cepat, biasanya 1–5 detik |
+| 2 | `gemini-3.1-flash-lite` | 15 detik | Hampir sama cepat, kuotanya terpisah |
+| 3 | `gemini-4-hydrogen` | 25 detik | 5–10 detik, kuota gratis kecil (sekitar 20 request per hari) |
+| 4 | `gemma-4-26b-a4b-it` | 45 detik | Kuota gratis paling besar, tetapi sering 503 (ramai) |
 
-1. Model Gemma pertama, lalu Gemma kedua.
-2. Model yang menjawab 503 (ramai) dicoba lagi setelah jeda 3 lalu 6 detik.
-   Model yang menjawab 429 (kuota habis) atau terlalu lama tidak dicoba lagi.
-3. **Hydrogen dicoba sekali di akhir**: setelah kedua Gemma kehabisan kuota,
-   pada percobaan kelima, atau saat sisa waktu hanya cukup untuk satu
-   panggilan. Batasnya 25 detik dengan thinking `low`, karena Hydrogen yang
-   sedang ramai bisa menggantung lebih dari 100 detik sebelum menjawab 503.
-   Kuota gratisnya kecil (sekitar 20 request per hari), jadi hanya dipakai
-   sebagai cadangan.
+Diukur 23 Des 2026 dengan prompt aplikasi ini: Gemma 4 hanya menjawab 3 dari
+21 panggilan, karena itu tidak lagi menjadi model utama. Kuota gratis
+Flash-Lite sekitar 500 request per hari per model menurut situs pihak ketiga;
+angka pastinya ada di dashboard Google AI Studio.
+
+Paling banyak 6 panggilan dalam 130 detik (batas Edge Function gratis 150 detik):
+
+1. Model yang menjawab 503 (ramai) atau terlalu lama dilewati. Setelah tiga
+   model pertama dicoba, Flash-Lite diulang sekali lagi dengan jeda 3 detik.
+2. Model yang menjawab 429 (kuota habis) tidak dicoba lagi. Hydrogen dicoba
+   paling banyak sekali supaya kuotanya hemat.
+3. Gemma dicoba sekali di akhir, dan jatah waktunya disisihkan sejak awal.
+
+Untuk memakai urutan lain tanpa mengubah kode, isi secret `AI_MODELS` dengan
+nama model dipisah koma. Semua model harus menerima foto. Secret lama
+`GEMMA_MODEL`, `GEMMA_VISION_MODEL`, dan `GEMINI_FALLBACK_MODEL` tidak dibaca
+lagi dan boleh dihapus.
 
 Kolom `model` di hasil menyebut model yang akhirnya menjawab.
 
 ## Pasang (sekali, pemilik proyek Supabase)
 
 1. **Secrets.** Dashboard Supabase → Edge Functions → Secrets, tambahkan
-   `GEMINI_API_KEY`, `GEMMA_MODEL`, dan `GEMMA_VISION_MODEL` (nilainya sama
-   dengan di `.env`). `GEMINI_FALLBACK_MODEL` boleh tidak diisi: bawaannya
-   Hydrogen. Lewat CLI:
+   `GEMINI_API_KEY` (nilainya sama dengan di `.env`). `AI_MODELS` boleh tidak
+   diisi. Lewat CLI:
 
    ```
    npx supabase login
-   npx supabase secrets set GEMINI_API_KEY=isi_kunci GEMMA_MODEL=gemma-4-26b-a4b-it GEMMA_VISION_MODEL=gemma-4-31b-it --project-ref <project-ref>
+   npx supabase secrets set GEMINI_API_KEY=isi_kunci --project-ref <project-ref>
    ```
 
 2. **Deploy** dari folder proyek:
@@ -78,8 +85,8 @@ try {
 }
 ```
 
-Gemma 4 selalu "berpikir" dulu, jadi satu jawaban butuh 15–45 detik, kadang
-sampai 2 menit saat ramai. Tampilkan tanda tunggu dan tombol "Isi manual".
+Satu jawaban biasanya butuh beberapa detik, tetapi bisa sampai 2 menit saat
+semua model ramai. Tampilkan tanda tunggu dan tombol "Isi manual".
 
 Di aplikasi sudah ada `AiService` (`lib/services/ai_service.dart`) yang
 membungkus panggilan ini: batas tunggu 160 detik, dan semua galat diubah jadi
@@ -392,7 +399,7 @@ obat apa itu, dan kolom lainnya kosong.
 | 429 | `KUOTA_HABIS` | Kuota harian semua model habis |
 | 500 | `KONFIGURASI` | Secret `GEMINI_API_KEY` belum diisi |
 | 502 | `JAWABAN_TIDAK_VALID`, `AI_GAGAL` | Jawaban AI rusak, atau galat lain |
-| 503 | `AI_SIBUK` | Gemma sedang ramai; coba lagi beberapa saat |
+| 503 | `AI_SIBUK` | Semua model sedang ramai; coba lagi beberapa saat |
 | 504 | `WAKTU_HABIS` | AI terlalu lama menjawab |
 
 ## Aturan keamanan yang dijaga kode
@@ -414,7 +421,7 @@ Tes tanpa internet (Gemini dan Supabase Auth dipalsukan), butuh Node 22.18+ atau
 node --test supabase/functions/tests/ai.test.ts
 ```
 
-Mencoba langsung ke Gemma dengan data dummy, memakai kunci di `.env` (memakai kuota):
+Mencoba langsung ke Google dengan data dummy, memakai kunci di `.env` (memakai kuota):
 
 ```
 node supabase/functions/tests/coba_langsung.ts lapor_suara "belum, nanti habis makan"

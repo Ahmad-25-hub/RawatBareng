@@ -185,7 +185,7 @@ class _DoctorReportCardState extends State<DoctorReportCard> {
       case ReportStatus.checking:
         return const _Working('Memeriksa laporan…');
       case ReportStatus.generating:
-        return const _Working('AI sedang menyusun laporan. Biasanya 15–60 detik.');
+        return const _Working('AI sedang menyusun laporan. Biasanya beberapa detik.');
       case ReportStatus.noData:
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

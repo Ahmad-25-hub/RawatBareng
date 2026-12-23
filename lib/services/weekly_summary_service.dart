@@ -19,7 +19,7 @@ enum SummaryStatus {
   /// Sedang dicari di HP dan di server.
   checking,
 
-  /// AI sedang menuliskan ringkasan (15–45 detik, kadang lebih).
+  /// AI sedang menuliskan ringkasan (beberapa detik, lebih lama saat ramai).
   generating,
   ready,
 

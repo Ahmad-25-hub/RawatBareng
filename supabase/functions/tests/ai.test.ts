@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { amankanDosis, angkaAsing, ambilJson, menyebutTakaran, PESAN_DOSIS, PESAN_TAKARAN } from '../ai/aman.ts';
-import { modelCadanganTerakhir, tanganiPermintaan } from '../ai/handler.ts';
+import { tanganiPermintaan } from '../ai/handler.ts';
 import type { Dependensi } from '../ai/handler.ts';
+import { daftarModel, MODEL_BAWAAN } from '../ai/model.ts';
 import { buatPeriksaPengguna, kunciPublik } from '../ai/pengguna.ts';
 
 type Panggilan = { model: string; body: Record<string, unknown> };
@@ -33,8 +34,7 @@ function geminiPalsu(antrean: Array<{ status: number; teks?: string; pikir?: boo
 function dep(fetchPalsu: typeof fetch, ubah: Partial<Dependensi> = {}): Dependensi {
   return {
     apiKey: 'kunci-tes',
-    modelTeks: 'model-teks',
-    modelVisi: 'model-visi',
+    model: MODEL_BAWAAN,
     periksaPengguna: async (auth) => (auth === 'Bearer token-sah' ? 'pengguna-1' : null),
     fetch: fetchPalsu,
     tunggu: async () => {},
@@ -61,7 +61,6 @@ test('AI-2: jawaban "nanti habis makan" jadi tunda 30 menit, bagian berpikir dib
   const isi = await res.json();
   assert.equal(res.status, 200);
   assert.deepEqual(isi.hasil, { maksud: 'tunda', tunda_menit: 30, keluhan: null });
-  assert.equal(panggilan[0].model, 'model-teks');
   assert.equal((panggilan[0].body.generationConfig as Record<string, unknown>).responseMimeType, 'application/json');
 });
 
@@ -150,105 +149,105 @@ test('AI-2 lapor bebas: jam sekarang dan batas panjang diperiksa sebelum memangg
   assert.equal(panggilan.length, 0);
 });
 
-test('Cadangan: 503 di model utama pindah ke model cadangan', async () => {
-  const { fetchPalsu, panggilan } = geminiPalsu([
-    { status: 503 },
-    { status: 200, teks: '{"maksud":"sudah"}' },
-  ]);
-  const res = await tanganiPermintaan(minta({ fitur: 'lapor_suara', masukan: { teks: 'sudah' } }), dep(fetchPalsu));
-  const isi = await res.json();
-  assert.equal(res.status, 200);
-  assert.equal(isi.model, 'model-visi');
-  assert.deepEqual(panggilan.map((p) => p.model), ['model-teks', 'model-visi']);
+const [LITE_35, LITE_31, HYDROGEN, GEMMA] = MODEL_BAWAAN;
+const SUDAH = { status: 200, teks: '{"maksud":"sudah"}' };
+const laporSudah = () => minta({ fitur: 'lapor_suara', masukan: { teks: 'sudah' } });
+
+test('Model: Flash-Lite dipakai pertama dan cukup satu panggilan', async () => {
+  const { fetchPalsu, panggilan } = geminiPalsu([SUDAH]);
+  const res = await tanganiPermintaan(laporSudah(), dep(fetchPalsu));
+  assert.equal((await res.json()).model, 'gemini-3.5-flash-lite');
+  assert.equal(panggilan.length, 1);
 });
 
-test('Cadangan: 503 di kedua model, model utama dicoba sekali lagi', async () => {
-  const { fetchPalsu, panggilan } = geminiPalsu([
-    { status: 503 }, { status: 503 }, { status: 200, teks: '{"maksud":"sudah"}' },
-  ]);
-  const res = await tanganiPermintaan(minta({ fitur: 'lapor_suara', masukan: { teks: 'sudah' } }), dep(fetchPalsu));
-  assert.equal(res.status, 200);
-  assert.deepEqual(panggilan.map((p) => p.model), ['model-teks', 'model-visi', 'model-teks']);
-});
-
-test('Cadangan: kuota habis di kedua model memberi 429 KUOTA_HABIS tanpa mengulang', async () => {
-  const { fetchPalsu, panggilan } = geminiPalsu([{ status: 429 }, { status: 429 }, { status: 200, teks: '{}' }]);
-  const res = await tanganiPermintaan(minta({ fitur: 'lapor_suara', masukan: { teks: 'sudah' } }), dep(fetchPalsu));
-  const isi = await res.json();
-  assert.equal(res.status, 429);
-  assert.equal(isi.galat.kode, 'KUOTA_HABIS');
-  assert.equal(panggilan.length, 2);
-});
-
-test('Cadangan: 503 terus-menerus memberi 503 AI_SIBUK setelah 5 percobaan dengan jeda makin panjang', async () => {
-  const { fetchPalsu, panggilan } = geminiPalsu(Array.from({ length: 6 }, () => ({ status: 503 })));
+test('Model: 503 langsung pindah ke model berikutnya tanpa jeda', async () => {
+  const { fetchPalsu, panggilan } = geminiPalsu([{ status: 503 }, SUDAH]);
   const jeda: number[] = [];
-  const res = await tanganiPermintaan(
-    minta({ fitur: 'lapor_suara', masukan: { teks: 'sudah' } }),
-    dep(fetchPalsu, { tunggu: async (ms) => { jeda.push(ms); } }),
-  );
+  const res = await tanganiPermintaan(laporSudah(), dep(fetchPalsu, { tunggu: async (ms) => { jeda.push(ms); } }));
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).model, LITE_31);
+  assert.deepEqual(panggilan.map((p) => p.model), [LITE_35, LITE_31]);
+  assert.deepEqual(jeda, []);
+});
+
+test('Model: semua ramai, Flash-Lite diulang, Hydrogen sekali saja, Gemma paling akhir', async () => {
+  const { fetchPalsu, panggilan } = geminiPalsu([...Array.from({ length: 5 }, () => ({ status: 503 })), { ...SUDAH, pikir: true }]);
+  const jeda: number[] = [];
+  const res = await tanganiPermintaan(laporSudah(), dep(fetchPalsu, { tunggu: async (ms) => { jeda.push(ms); } }));
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).model, GEMMA);
+  assert.deepEqual(panggilan.map((p) => p.model), [LITE_35, LITE_31, HYDROGEN, LITE_35, LITE_31, GEMMA]);
+  assert.deepEqual(jeda, [3_000, 3_000]);
+  // "minimal" ditolak Hydrogen, "low" ditolak Gemma.
+  const berpikir = panggilan.map((p) => (p.body.generationConfig as Record<string, unknown>).thinkingConfig);
+  assert.deepEqual(berpikir[0], { thinkingLevel: 'low' });
+  assert.deepEqual(berpikir[2], { thinkingLevel: 'low' });
+  assert.deepEqual(berpikir[5], { thinkingLevel: 'minimal' });
+});
+
+test('Model: 503 terus-menerus memberi AI_SIBUK setelah 6 percobaan', async () => {
+  const { fetchPalsu, panggilan } = geminiPalsu(Array.from({ length: 9 }, () => ({ status: 503 })));
+  const res = await tanganiPermintaan(laporSudah(), dep(fetchPalsu));
   assert.equal(res.status, 503);
   assert.equal((await res.json()).galat.kode, 'AI_SIBUK');
-  assert.deepEqual(panggilan.map((p) => p.model), ['model-teks', 'model-visi', 'model-teks', 'model-visi', 'model-teks']);
-  assert.deepEqual(jeda, [3_000, 3_000, 6_000]);
+  assert.equal(panggilan.length, 6);
 });
 
-const HYDROGEN = 'gemini-4-hydrogen';
-
-test('Cadangan terakhir: semua Gemma 503, Hydrogen dipakai di percobaan terakhir dengan thinking rendah', async () => {
-  const { fetchPalsu, panggilan } = geminiPalsu([
-    { status: 503 }, { status: 503 }, { status: 503 }, { status: 503 },
-    { status: 200, pikir: true, teks: '{"maksud":"sudah"}' },
-  ]);
-  const res = await tanganiPermintaan(minta({ fitur: 'lapor_suara', masukan: { teks: 'sudah' } }), dep(fetchPalsu, { modelTerakhir: HYDROGEN }));
-  const isi = await res.json();
+test('Model: yang kuotanya habis dilewati sesuai urutan, tidak diulang', async () => {
+  const { fetchPalsu, panggilan } = geminiPalsu([{ status: 429 }, { status: 429 }, { status: 429 }, SUDAH]);
+  const res = await tanganiPermintaan(laporSudah(), dep(fetchPalsu));
   assert.equal(res.status, 200);
-  assert.equal(isi.model, HYDROGEN);
-  assert.deepEqual(panggilan.map((p) => p.model), ['model-teks', 'model-visi', 'model-teks', 'model-visi', HYDROGEN]);
-  const config = (i: number) => panggilan[i].body.generationConfig as Record<string, unknown>;
-  assert.deepEqual(config(4).thinkingConfig, { thinkingLevel: 'low' });
-  assert.equal(config(0).thinkingConfig, undefined, 'Gemma menolak thinkingConfig');
+  assert.deepEqual(panggilan.map((p) => p.model), [LITE_35, LITE_31, HYDROGEN, GEMMA]);
 });
 
-test('Cadangan terakhir: kuota kedua Gemma habis, langsung ke Hydrogen', async () => {
-  const { fetchPalsu, panggilan } = geminiPalsu([{ status: 429 }, { status: 429 }, { status: 200, teks: '{"maksud":"sudah"}' }]);
-  const res = await tanganiPermintaan(minta({ fitur: 'lapor_suara', masukan: { teks: 'sudah' } }), dep(fetchPalsu, { modelTerakhir: HYDROGEN }));
-  assert.equal(res.status, 200);
-  assert.deepEqual(panggilan.map((p) => p.model), ['model-teks', 'model-visi', HYDROGEN]);
-});
-
-test('Cadangan terakhir dicoba sekali; kalau ikut gagal hasilnya AI_SIBUK', async () => {
-  const { fetchPalsu, panggilan } = geminiPalsu([{ status: 429 }, { status: 429 }, { status: 503 }, { status: 200, teks: '{}' }]);
-  const res = await tanganiPermintaan(minta({ fitur: 'lapor_suara', masukan: { teks: 'sudah' } }), dep(fetchPalsu, { modelTerakhir: HYDROGEN }));
-  assert.equal(res.status, 503);
-  assert.deepEqual(panggilan.map((p) => p.model), ['model-teks', 'model-visi', HYDROGEN]);
-});
-
-test('Cadangan terakhir: jatah waktunya disisihkan saat Gemma lambat', async () => {
-  const jam = { t: 0 };
-  const { fetchPalsu, panggilan } = geminiPalsu([{ status: 503 }, { status: 503 }, { status: 200, teks: '{"maksud":"sudah"}' }]);
-  // Setiap panggilan Gemma "makan" 50 detik dari jatah 130 detik.
-  const fetchLambat = (async (url: string | URL | Request, init?: RequestInit) => {
-    if (!String(url).includes(HYDROGEN)) jam.t += 50_000;
+test('Model: Flash-Lite yang menggantung dilewati lalu boleh diulang', async () => {
+  const { fetchPalsu, panggilan } = geminiPalsu([{ status: 503 }, { status: 503 }, SUDAH]);
+  let pertama = true;
+  const fetchGantung = (async (url: string | URL | Request, init?: RequestInit) => {
+    if (pertama) {
+      pertama = false;
+      panggilan.push({ model: LITE_35, body: {} });
+      throw new DOMException('habis', 'TimeoutError');
+    }
     return fetchPalsu(url, init);
   }) as typeof fetch;
-  const res = await tanganiPermintaan(
-    minta({ fitur: 'lapor_suara', masukan: { teks: 'sudah' } }),
-    dep(fetchLambat, { modelTerakhir: HYDROGEN, sekarang: () => jam.t }),
-  );
+  const res = await tanganiPermintaan(laporSudah(), dep(fetchGantung));
   assert.equal(res.status, 200);
-  // Setelah 100 detik sisa 30 detik: cukup untuk Hydrogen (25 detik), tidak untuk Gemma lagi.
-  assert.deepEqual(panggilan.map((p) => p.model), ['model-teks', 'model-visi', HYDROGEN]);
+  assert.deepEqual(panggilan.map((p) => p.model), [LITE_35, LITE_31, HYDROGEN, LITE_35]);
 });
 
-test('Secret GEMINI_FALLBACK_MODEL: kosong = Hydrogen, off = mati', () => {
-  assert.equal(modelCadanganTerakhir(undefined), HYDROGEN);
-  assert.equal(modelCadanganTerakhir(''), HYDROGEN);
-  assert.equal(modelCadanganTerakhir('OFF'), '');
-  assert.equal(modelCadanganTerakhir('gemini-lain'), 'gemini-lain');
+test('Model: kuota semua model habis memberi 429 KUOTA_HABIS', async () => {
+  const { fetchPalsu, panggilan } = geminiPalsu(Array.from({ length: 6 }, () => ({ status: 429 })));
+  const res = await tanganiPermintaan(laporSudah(), dep(fetchPalsu));
+  assert.equal(res.status, 429);
+  assert.equal((await res.json()).galat.kode, 'KUOTA_HABIS');
+  assert.equal(panggilan.length, 4);
 });
 
-test('AI-1: foto memakai model visi dulu; usulan jam dan kolom kuning dihitung kode', async () => {
+test('Model: jatah waktu cadangan terakhir disisihkan saat model utama lambat', async () => {
+  const jam = { t: 0 };
+  const { fetchPalsu, panggilan } = geminiPalsu([{ status: 503 }, { status: 503 }, SUDAH]);
+  const fetchLambat = (async (url: string | URL | Request, init?: RequestInit) => {
+    if (!String(url).includes(GEMMA)) jam.t += 35_000;
+    return fetchPalsu(url, init);
+  }) as typeof fetch;
+  const res = await tanganiPermintaan(laporSudah(), dep(fetchLambat, { sekarang: () => jam.t }));
+  assert.equal(res.status, 200);
+  // Setelah 70 detik sisa 60 detik: di luar jatah Gemma (45 detik) tidak cukup untuk model utama lagi.
+  assert.deepEqual(panggilan.map((p) => p.model), [LITE_35, LITE_31, GEMMA]);
+});
+
+test('Secret AI_MODELS: kosong = bawaan, isi = urutan sendiri; satu model saja tetap jalan', async () => {
+  assert.deepEqual(daftarModel(undefined), MODEL_BAWAAN);
+  assert.deepEqual(daftarModel(' , '), MODEL_BAWAAN);
+  assert.deepEqual(daftarModel('model-a, model-b,model-a'), ['model-a', 'model-b']);
+  const { fetchPalsu, panggilan } = geminiPalsu([{ status: 503 }, SUDAH]);
+  const res = await tanganiPermintaan(laporSudah(), dep(fetchPalsu, { model: [LITE_31] }));
+  assert.equal(res.status, 200);
+  assert.deepEqual(panggilan.map((p) => p.model), [LITE_31, LITE_31]);
+});
+
+test('AI-1: foto dikirim ke model; usulan jam dan kolom kuning dihitung kode', async () => {
   const { fetchPalsu, panggilan } = geminiPalsu([{
     status: 200,
     teks: JSON.stringify({
@@ -264,7 +263,6 @@ test('AI-1: foto memakai model visi dulu; usulan jam dan kolom kuning dihitung k
   const res = await tanganiPermintaan(minta({ fitur: 'pindai_etiket', masukan: { gambar: `data:image/png;base64,${GAMBAR}`, tipe_gambar: 'image/png' } }), dep(fetchPalsu));
   const { hasil } = await res.json();
   assert.equal(res.status, 200);
-  assert.equal(panggilan[0].model, 'model-visi');
   const parts = (panggilan[0].body.contents as Array<{ parts: Array<Record<string, unknown>> }>)[0].parts;
   assert.deepEqual(parts[1], { inlineData: { mimeType: 'image/png', data: GAMBAR } });
 
@@ -385,7 +383,6 @@ test('AI-5: jawaban dari etiket, dari pengetahuan umum, dan yang tidak diketahui
 
   const umum = await tanyaObat('{"sumber":"umum","jawaban":"Amlodipin 5 mg menurunkan tekanan darah."}', { pertanyaan: 'Untuk apa?', obat: 'Amlodipin 5 mg' });
   assert.deepEqual(umum.isi.hasil, { jawaban: 'Amlodipin 5 mg menurunkan tekanan darah.', tercantum: false, sumber: 'umum' });
-  assert.equal(umum.panggilan[0].model, 'model-teks');
 
   // AI mengaku membaca etiket padahal tidak ada: dianggap umum, takarannya dibuang.
   const mengaku = await tanyaObat('{"sumber":"etiket","jawaban":"Menurunkan tekanan darah. Minum 5 mg sekali sehari."}', { pertanyaan: 'Untuk apa?', obat: 'Amlodipin 5 mg' });
@@ -431,7 +428,6 @@ test('AI-5 ringkasan: tanpa etiket tidak ada takaran dan tidak ada yang ditandai
     { gambar: GAMBAR, tipe_gambar: 'image/png' },
     'ringkasan_obat',
   );
-  assert.equal(dengan.panggilan[0].model, 'model-visi');
   assert.equal(dengan.isi.hasil.nama, 'Amlodipin');
   assert.equal(dengan.isi.hasil.cara_minum, '1 tablet sesudah makan.');
   assert.equal(dengan.isi.hasil.kegunaan, `Menurunkan tensi. ${PESAN_TAKARAN}`);

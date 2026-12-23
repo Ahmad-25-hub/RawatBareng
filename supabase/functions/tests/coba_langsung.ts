@@ -1,5 +1,5 @@
-// Mencoba Edge Function "ai" langsung ke Gemma, tanpa deploy dan tanpa login.
-// Memakai GEMINI_API_KEY, GEMMA_MODEL, GEMMA_VISION_MODEL dari file .env di folder proyek.
+// Mencoba Edge Function "ai" langsung ke Google, tanpa deploy dan tanpa login.
+// Memakai GEMINI_API_KEY (dan AI_MODELS kalau diisi) dari file .env di folder proyek.
 // Setiap percobaan memakai kuota AI. Pakai data dummy saja.
 //
 //   node supabase/functions/tests/coba_langsung.ts lapor_suara "belum, nanti habis makan"
@@ -9,10 +9,13 @@
 //   node supabase/functions/tests/coba_langsung.ts laporan_dokter
 //   node supabase/functions/tests/coba_langsung.ts penjelasan_obat "Obat ini untuk apa?"
 //   node supabase/functions/tests/coba_langsung.ts ringkasan_obat "Metformin 500 mg"
+//
+// Mencoba satu model saja: isi AI_MODELS di terminal, misalnya AI_MODELS=gemini-3.1-flash-lite.
 import { existsSync, readFileSync } from 'node:fs';
 import { extname } from 'node:path';
 
-import { modelCadanganTerakhir, tanganiPermintaan } from '../ai/handler.ts';
+import { tanganiPermintaan } from '../ai/handler.ts';
+import { daftarModel } from '../ai/model.ts';
 
 const env: Record<string, string> = {};
 for (const baris of readFileSync('.env', 'utf8').split(/\r?\n/)) {
@@ -86,9 +89,7 @@ const res = await tanganiPermintaan(
   }),
   {
     apiKey: env.GEMINI_API_KEY,
-    modelTeks: env.GEMMA_MODEL || 'gemma-4-26b-a4b-it',
-    modelVisi: env.GEMMA_VISION_MODEL || 'gemma-4-31b-it',
-    modelTerakhir: modelCadanganTerakhir(env.GEMINI_FALLBACK_MODEL),
+    model: daftarModel(process.env.AI_MODELS ?? env.AI_MODELS),
     periksaPengguna: async () => 'uji-lokal',
     fetch: (input, init) => fetch(input, init),
   },

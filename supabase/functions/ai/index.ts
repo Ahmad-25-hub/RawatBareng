@@ -2,7 +2,8 @@
 // Kunci Gemini hanya ada di sini (Edge Function Secrets), tidak pernah di aplikasi.
 // Panduan: docs/edge_function_ai.md
 
-import { modelCadanganTerakhir, tanganiPermintaan } from './handler.ts';
+import { tanganiPermintaan } from './handler.ts';
+import { daftarModel } from './model.ts';
 import { buatPeriksaPengguna, kunciPublik } from './pengguna.ts';
 
 // Dibungkus supaya fetch selalu dipanggil dengan `this` bawaan.
@@ -17,9 +18,7 @@ const periksaPengguna = buatPeriksaPengguna({
 Deno.serve((req) =>
   tanganiPermintaan(req, {
     apiKey: Deno.env.get('GEMINI_API_KEY'),
-    modelTeks: Deno.env.get('GEMMA_MODEL') || 'gemma-4-26b-a4b-it',
-    modelVisi: Deno.env.get('GEMMA_VISION_MODEL') || 'gemma-4-31b-it',
-    modelTerakhir: modelCadanganTerakhir(Deno.env.get('GEMINI_FALLBACK_MODEL')),
+    model: daftarModel(Deno.env.get('AI_MODELS')),
     periksaPengguna,
     fetch: ambil,
   })

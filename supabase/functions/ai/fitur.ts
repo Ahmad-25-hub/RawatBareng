@@ -1,24 +1,22 @@
 import { amankanDosis, amankanTakaran, angkaAsing, menyebutTakaran, PESAN_TAKARAN } from './aman.ts';
 import { GalatAI } from './galat.ts';
-import type { BagianPesan, PermintaanGemma } from './gemma.ts';
+import type { BagianPesan, PermintaanModel } from './model.ts';
 
 /**
  * Lima fitur AI dari dokumen konsep (AI-2 punya dua: jawab pengingat dan lapor
  * bebas; AI-5 punya dua: penjelasan dan ringkasan obat). Setiap fitur:
  * 1. memeriksa masukan dari aplikasi,
- * 2. menyusun permintaan ke Gemma,
- * 3. memeriksa dan merapikan JSON dari Gemma sebelum dikirim ke aplikasi.
+ * 2. menyusun permintaan ke model AI,
+ * 3. memeriksa dan merapikan JSON dari model sebelum dikirim ke aplikasi.
  *
  * Angka (kepatuhan, rata-rata tensi, sisa hari) dihitung kode di sini, bukan AI.
  * Jangan pernah mengirim nama pasien: masukan hanya berisi data obat dan angka.
  */
 export type Fitur = {
-  /** True kalau permintaan berisi foto, sehingga model visi dipakai lebih dulu. */
-  pakaiGambar: (masukan: Data) => boolean;
   validasi: (masukan: unknown) => Data;
   /** Jawaban tetap tanpa memanggil AI (misalnya pertanyaan interaksi obat). */
   jawabTanpaAI?: (masukan: Data) => Data | null;
-  permintaan: (masukan: Data) => PermintaanGemma;
+  permintaan: (masukan: Data) => PermintaanModel;
   olah: (json: Data, masukan: Data) => Data;
 };
 
@@ -135,7 +133,6 @@ function angkaPositif(nilai: unknown, maks: number): number | null {
 }
 
 const pindaiEtiket: Fitur = {
-  pakaiGambar: () => true,
   validasi: (nilai) => {
     const masukan = objek(nilai, 'masukan');
     return { gambar: gambar(masukan) };
@@ -231,7 +228,6 @@ const MAKSUD = ['sudah', 'tunda', 'lewati', 'keluhan', 'tidak_jelas'];
 const TUNDA_BAWAAN = 30;
 
 const laporSuara: Fitur = {
-  pakaiGambar: () => false,
   validasi: (nilai) => {
     const masukan = objek(nilai, 'masukan');
     return { teks: teks(masukan.teks, 'teks', 300), obat: teksBoleh(masukan.obat, 'obat', 80) };
@@ -308,7 +304,6 @@ const objekDalam = (nilai: unknown, maks: number): Data[] =>
 const hurufSaja = (nilai: string) => nilai.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 const laporBebas: Fitur = {
-  pakaiGambar: () => false,
   validasi: (nilai) => {
     const m = objek(nilai, 'masukan');
     const sekarang = jamRapi(m.sekarang);
@@ -413,7 +408,6 @@ function validasiKeluhan(nilai: unknown, maks: number) {
 }
 
 const ringkasanMingguan: Fitur = {
-  pakaiGambar: () => false,
   validasi: (nilai) => {
     const m = objek(nilai, 'masukan');
     const sapaan = m.sapaan ?? 'Pasien';
@@ -512,7 +506,6 @@ function statistikGula(data: Gula[]) {
 }
 
 const laporanDokter: Fitur = {
-  pakaiGambar: () => false,
   validasi: (nilai) => {
     const m = objek(nilai, 'masukan');
     const periode = objek(m.periode, 'periode');
@@ -623,7 +616,7 @@ const blokObat = (masukan: Data) => [
   masukan.obat && adaEtiket(masukan) && 'Kalau etiketnya ternyata untuk obat lain, abaikan etiketnya.',
 ].filter(Boolean).join('\n\n');
 
-const permintaanObat = (masukan: Data, tugas: string): PermintaanGemma => {
+const permintaanObat = (masukan: Data, tugas: string): PermintaanModel => {
   const bagian: BagianPesan[] = [{ text: `${tugas}\n\n${ATURAN_UMUM}\n\n${blokObat(masukan)}` }];
   if (masukan.gambar) bagian.push({ inlineData: masukan.gambar });
   return { instruksi: ATURAN_DASAR, suhu: 0.1, bagian };
@@ -633,7 +626,6 @@ const teksUmum = (nilai: unknown, maks: number, obat: string | null): string | n
   typeof nilai === 'string' && nilai.trim() ? teksAman(amankanTakaran(nilai.trim(), obat), maks) : null;
 
 const penjelasanObat: Fitur = {
-  pakaiGambar: (masukan) => Boolean(masukan.gambar),
   validasi: (nilai) => {
     const m = objek(nilai, 'masukan');
     return { pertanyaan: teks(m.pertanyaan, 'pertanyaan', 300), ...obatAtauEtiket(m) };
@@ -671,7 +663,6 @@ Pertanyaan:
 const BAGIAN_RINGKASAN = ['kegunaan', 'cara_minum', 'efek_samping', 'perhatian'];
 
 const ringkasanObat: Fitur = {
-  pakaiGambar: (masukan) => Boolean(masukan.gambar),
   validasi: (nilai) => obatAtauEtiket(objek(nilai, 'masukan')),
   permintaan: (masukan) => permintaanObat(masukan, `Buat ringkasan singkat tentang obat di bawah untuk pasien dan keluarganya.
 Utamakan yang tertulis di etiket atau brosur kalau diberikan. Yang tidak tertulis di sana boleh dilengkapi dari pengetahuan umum.

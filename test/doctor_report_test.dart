@@ -544,7 +544,7 @@ void main() {
       await tester.tap(find.byKey(const Key('doctor-report-prepare')));
       await tester.pump();
       await tester.pump();
-      expect(find.text('AI sedang menyusun laporan. Biasanya 15–60 detik.'), findsOneWidget);
+      expect(find.text('AI sedang menyusun laporan. Biasanya beberapa detik.'), findsOneWidget);
 
       answer.complete(aiReply(needsCheck: ['Angka 25 tidak ada di data. Periksa kembali kalimatnya.']));
       await tester.pumpAndSettle();
