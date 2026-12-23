@@ -40,7 +40,8 @@ class DeviceSpeechInput implements SpeechInput {
   String _lastText = '';
 
   /// Lama mendengarkan paling lama, dan lama diam sebelum dianggap selesai.
-  static const listenFor = Duration(seconds: 20);
+  /// Jawaban pendek tetap selesai karena diam; 45 detik cukup untuk lapor bebas.
+  static const listenFor = Duration(seconds: 45);
   static const pauseFor = Duration(seconds: 4);
 
   @override
@@ -67,7 +68,10 @@ class DeviceSpeechInput implements SpeechInput {
           cancelOnError: true,
           listenMode: ListenMode.dictation,
           // Membantu pengenal suara menangkap jawaban yang paling sering.
-          contextualPhrases: const ['sudah', 'udah', 'belum', 'nanti', 'habis makan', 'lewati', 'pusing', 'mual'],
+          contextualPhrases: const [
+            'sudah', 'udah', 'belum', 'nanti', 'habis makan', 'lewati', 'pusing', 'mual', //
+            'minum obat', 'tensi', 'gula darah', 'puasa',
+          ],
         ),
       );
       return true;

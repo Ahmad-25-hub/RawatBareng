@@ -3,6 +3,7 @@
 // Setiap percobaan memakai kuota AI. Pakai data dummy saja.
 //
 //   node supabase/functions/tests/coba_langsung.ts lapor_suara "belum, nanti habis makan"
+//   node supabase/functions/tests/coba_langsung.ts lapor_bebas "udah minum paramex, tensi tadi pagi jam 08.00 itu 132/80"
 //   node supabase/functions/tests/coba_langsung.ts pindai_etiket path/ke/foto.jpg
 //   node supabase/functions/tests/coba_langsung.ts ringkasan_mingguan
 //   node supabase/functions/tests/coba_langsung.ts laporan_dokter
@@ -31,6 +32,11 @@ function bacaGambar(jalur: string) {
 
 const CONTOH: Record<string, () => unknown> = {
   lapor_suara: () => ({ teks: argumen ?? 'belum, nanti habis makan ya', obat: 'Amlodipin 5 mg' }),
+  lapor_bebas: () => ({
+    teks: argumen ?? 'hari ini udah minum obat paramex, tensi saya tadi pagi cek di jam 08.00 itu 132/80',
+    sekarang: '14.30',
+    obat_jadwal: ['Amlodipin 5 mg', 'Metformin 500 mg'],
+  }),
   pindai_etiket: () => {
     if (!argumen) throw new Error('Beri jalur foto etiket, contoh: pindai_etiket foto.jpg');
     return bacaGambar(argumen);

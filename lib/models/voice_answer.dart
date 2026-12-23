@@ -134,6 +134,13 @@ bool mentionsTaken(String text) {
   return words.any(_takenWords.contains) && !words.any(_notYetWords.contains);
 }
 
+/// True jika kalimat menyebut angka tensi atau gula darah ("tensi saya
+/// 132/80"), yang dicatat lewat lapor bebas, bukan sebagai jawaban dosis.
+bool mentionsMeasurement(String text) {
+  final value = text.toLowerCase();
+  return value.contains(RegExp(r'\d{2}')) && value.contains(RegExp(r'\b(tensi|tekanan darah|gula)'));
+}
+
 bool _isNumber(String word) => RegExp(r'^\d{1,3}$').hasMatch(word);
 
 /// Huruf kecil, tanpa tanda baca, dan huruf yang diulang-ulang dirapikan

@@ -17,6 +17,7 @@ import '../../widgets/stock_widgets.dart';
 import '../control/control_page.dart';
 import '../dose/dose_actions.dart';
 import '../dose/voice_answer_sheet.dart';
+import '../dose/voice_report_sheet.dart';
 import '../health/health_records_page.dart';
 import '../medication/medication_schedule_page.dart';
 import '../medication/medicine_question_sheet.dart';
@@ -66,6 +67,8 @@ class PatientHomePage extends StatelessWidget {
                   onVoice: () => showVoiceAnswerSheet(context, nextDose!),
                   onOpenSchedule: () => openMedicationSchedule(context, user),
                 ),
+                const SizedBox(height: 16),
+                VoiceReportCard(onTap: () => showVoiceReportSheet(context, user)),
                 if (doses.isNotEmpty) ...[
                   const SizedBox(height: 16),
                   _ProgressCard(taken: taken, total: doses.length),

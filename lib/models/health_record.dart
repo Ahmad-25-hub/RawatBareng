@@ -96,6 +96,24 @@ class HealthRecord {
       );
 }
 
+/// Pesan kesalahan untuk angka tensi, atau null jika wajar. Dipakai formulir
+/// catatan kesehatan dan lapor suara.
+String? bloodPressureError(int? systolic, int? diastolic) {
+  if (systolic == null || diastolic == null) return 'Isi angka tensi atas dan bawah';
+  if (systolic < 50 || systolic > 260 || diastolic < 30 || diastolic > 160) {
+    return 'Angka tensi sepertinya kurang tepat. Coba periksa lagi.';
+  }
+  if (systolic <= diastolic) return 'Angka atas harus lebih besar dari angka bawah';
+  return null;
+}
+
+/// Pesan kesalahan untuk angka gula darah, atau null jika wajar.
+String? sugarError(int? sugar) {
+  if (sugar == null) return 'Isi angka gula darah';
+  if (sugar < 20 || sugar > 600) return 'Angka gula darah sepertinya kurang tepat. Coba periksa lagi.';
+  return null;
+}
+
 /// Batas umum: tinggi mulai 140/90, rendah di bawah 90/60.
 RecordLevel bloodPressureLevel(int systolic, int diastolic) {
   if (systolic >= 140 || diastolic >= 90) return RecordLevel.tinggi;

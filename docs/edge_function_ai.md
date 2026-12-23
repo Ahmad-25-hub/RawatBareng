@@ -136,6 +136,32 @@ sehari-hari tidak memakai kuota.
   `NSMicrophoneUsageDescription` dan `NSSpeechRecognitionUsageDescription` di
   `Info.plist`.
 
+### AI-2 lapor bebas di aplikasi
+
+| File | Isi |
+|---|---|
+| `lib/models/voice_report.dart` | `VoiceReport` dan `buildReportItems`: mencocokkan obat dengan dosis di jadwal |
+| `lib/services/ai_service.dart` | `understandReport(teks, scheduledMedicines:, now:)` |
+| `lib/screens/dose/voice_report_sheet.dart` | Lembar "Lapor dengan suara", ringkasan, dan `applyVoiceReport` |
+
+Alur: beranda pasien atau mode lansia → **Lapor dengan suara** → pasien
+bercerita ("udah minum paramex, tensi tadi pagi jam 08.00 itu 132/80") →
+ringkasan → **Simpan semua**, satu kali tekan. Lembar "Jawab dengan suara"
+meneruskan kalimat yang menyebut angka tensi atau gula darah ke sini.
+
+- **Obat di jadwal** menandai dosis yang jamnya paling cocok (D4, termasuk
+  pengingat dan stok). Tanpa jam, dipilih dosis terakhir yang sudah tiba.
+  Dosis yang sudah tercatat tidak dicatat dua kali.
+- **Obat di luar jadwal** disimpan di catatan kesehatan (D7) berjenis keluhan
+  dengan awalan "Minum obat di luar jadwal: ", jadi tidak butuh tabel baru dan
+  langsung terlihat keluarga, klinik, dan laporan dokter. Aplikasi menyarankan
+  bertanya ke apoteker; AI tidak menilai interaksi obat.
+- **Tensi dan gula darah** memakai jam yang disebut. Angka dan jamnya bisa
+  diubah lewat tombol pensil. Bingkai kuning muncul kalau angka tidak ada di
+  kalimat, jam hanya perkiraan, nama obat tidak jelas, atau jumlahnya beda
+  dari jadwal.
+- Kalau AI sibuk, "Coba lagi" mengirim kalimat yang sama tanpa bicara ulang.
+
 ### AI-3 di aplikasi
 
 | File | Isi |
@@ -254,6 +280,38 @@ Hasil: `{"maksud": "tunda", "tunda_menit": 30, "keluhan": null}`. `maksud`
 salah satu dari `sudah`, `tunda`, `lewati`, `keluhan`, `tidak_jelas`. Untuk
 `tunda` dan `keluhan`, `tunda_menit` bawaannya 30.
 
+### AI-2 `lapor_bebas`
+
+Masukan (`teks` maksimal 500 karakter, `obat_jadwal` maksimal 30 nama):
+
+```json
+{
+  "teks": "udah minum paramex sama amlodipin, tensi tadi pagi jam 08.00 itu 132/80",
+  "sekarang": "14.30",
+  "obat_jadwal": ["Amlodipin 5 mg", "Metformin 500 mg"]
+}
+```
+
+Hasil:
+
+```json
+{
+  "obat": [{"nama": "paramex", "nama_jadwal": null, "jumlah": null, "satuan": null,
+            "hari_lalu": 0, "jam": null, "jam_perkiraan": false, "waktu": null, "perlu_dicek": false}],
+  "tensi": [{"atas": 132, "bawah": 80, "hari_lalu": 0, "jam": "08.00",
+             "jam_perkiraan": false, "waktu": "pagi", "perlu_dicek": false}],
+  "gula": [],
+  "keluhan": null,
+  "tidak_dicatat": []
+}
+```
+
+`gula` berisi `nilai` dan `keterangan` (`puasa`, `sesudah makan`, `sewaktu`,
+atau null). Kode memeriksa jawaban AI: `nama_jadwal` harus ada di
+`obat_jadwal`, angka di luar batas wajar dipindah ke `tidak_dicatat`, dan
+angka atau nama obat yang tidak ada di kalimat diberi `perlu_dicek: true`.
+"Tadi pagi" tanpa jam menjadi 07.00 dengan `jam_perkiraan: true`.
+
 ### AI-3 `ringkasan_mingguan`
 
 Angka dihitung aplikasi, AI hanya menuliskannya. `sapaan` salah satu dari
@@ -335,6 +393,7 @@ Mencoba langsung ke Gemma dengan data dummy, memakai kunci di `.env` (memakai ku
 
 ```
 node supabase/functions/tests/coba_langsung.ts lapor_suara "belum, nanti habis makan"
+node supabase/functions/tests/coba_langsung.ts lapor_bebas "udah minum paramex, tensi tadi pagi jam 08.00 itu 132/80"
 node supabase/functions/tests/coba_langsung.ts pindai_etiket path/ke/foto_etiket.jpg
 node supabase/functions/tests/coba_langsung.ts ringkasan_mingguan
 node supabase/functions/tests/coba_langsung.ts laporan_dokter

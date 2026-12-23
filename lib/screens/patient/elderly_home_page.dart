@@ -17,6 +17,7 @@ import '../../widgets/stock_widgets.dart';
 import '../control/control_page.dart';
 import '../dose/dose_actions.dart';
 import '../dose/voice_answer_sheet.dart';
+import '../dose/voice_report_sheet.dart';
 import '../health/health_records_page.dart';
 import '../medication/medicine_question_sheet.dart';
 import '../stock/medicine_stock_page.dart';
@@ -64,6 +65,15 @@ class ElderlyHomePage extends StatelessWidget {
                   ),
                   icon: const Icon(Icons.volume_up_rounded, size: 28),
                   label: const Text('Bacakan pengingat', style: TextStyle(fontSize: 18)),
+                ),
+                const SizedBox(height: 14),
+                // AI-2 lapor bebas: obat, tensi, dan keluhan dalam satu kalimat.
+                FilledButton.icon(
+                  key: const Key('voice-report-button'),
+                  onPressed: () => showVoiceReportSheet(context, user),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(64)),
+                  icon: const Icon(Icons.mic_rounded, size: 28),
+                  label: const Text('Lapor dengan suara', style: TextStyle(fontSize: 18)),
                 ),
                 if (soonControl != null) ...[
                   const SizedBox(height: 14),

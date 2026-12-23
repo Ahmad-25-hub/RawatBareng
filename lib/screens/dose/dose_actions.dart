@@ -26,7 +26,6 @@ Future<void> answerDose(
   bool confirmSkip = true,
   String messagePrefix = '',
 }) async {
-  final scheduled = dose.scheduled;
   final schedule = dose.schedule;
 
   if (answer == DoseStatus.dilewati && confirmSkip) {
@@ -39,9 +38,19 @@ Future<void> answerDose(
     if (!ok) return;
   }
 
+  final message = await recordDoseAnswer(dose, answer);
+  if (message != null && context.mounted) showMessage(context, '$messagePrefix$message');
+}
+
+/// Bagian pencatatan dari [answerDose], tanpa layar: catatan minum, pengingat,
+/// dan stok. Mengembalikan pesan untuk pasien, atau null jika [answer] bukan
+/// jawaban pasien.
+Future<String?> recordDoseAnswer(Dose dose, DoseStatus answer) async {
+  final scheduled = dose.scheduled;
+  final schedule = dose.schedule;
+
   await doseLogs.record(scheduled, answer);
 
-  String message;
   switch (answer) {
     case DoseStatus.sudah:
       await medicationReminders.cancelForTakenDose(
@@ -56,7 +65,7 @@ Future<void> answerDose(
         doseRecordId: dose.doseKey,
         amount: schedule.doseAmount,
       );
-      message = result.status == StockConsumptionStatus.notFound
+      return result.status == StockConsumptionStatus.notFound
           ? 'Tercatat. Stok obat ini belum diisi, jadi tidak dikurangi.'
           : 'Tercatat. Terima kasih sudah minum obat 💜';
     case DoseStatus.ditunda:
@@ -65,14 +74,13 @@ Future<void> answerDose(
         medicineId: schedule.medicineId,
         scheduledAt: scheduled.time,
       );
-      message = 'Baik, diingatkan lagi 30 menit lagi';
+      return 'Baik, diingatkan lagi 30 menit lagi';
     case DoseStatus.dilewati:
       await medicationReminders.cancelDoseKey(dose.doseKey);
-      message = 'Dosis dicatat dilewati';
+      return 'Dosis dicatat dilewati';
     default:
-      return;
+      return null;
   }
-  if (context.mounted) showMessage(context, '$messagePrefix$message');
 }
 
 /// Lembar bawah saat pasien mengetuk satu dosis di "Jadwal hari ini".

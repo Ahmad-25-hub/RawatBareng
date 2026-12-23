@@ -3,7 +3,8 @@ import { GalatAI } from './galat.ts';
 import type { BagianPesan, PermintaanGemma } from './gemma.ts';
 
 /**
- * Lima fitur AI dari dokumen konsep. Setiap fitur:
+ * Lima fitur AI dari dokumen konsep (AI-2 punya dua: jawab pengingat dan lapor
+ * bebas). Setiap fitur:
  * 1. memeriksa masukan dari aplikasi,
  * 2. menyusun permintaan ke Gemma,
  * 3. memeriksa dan merapikan JSON dari Gemma sebelum dikirim ke aplikasi.
@@ -270,6 +271,137 @@ Format: {"maksud":"tunda","tunda_menit":null,"keluhan":null}
 };
 
 // ---------------------------------------------------------------------------
+// AI-2 Lapor bebas: satu kalimat berisi obat, tensi, gula darah, dan keluhan
+// ---------------------------------------------------------------------------
+
+const KETERANGAN_GULA = ['puasa', 'sesudah makan', 'sewaktu'];
+/** Laporan paling lama untuk hari ini dan 7 hari ke belakang. */
+const MAKS_HARI_LALU = 7;
+
+/** "8:00", "08.00", atau "08:00" menjadi "08.00". Null kalau bukan jam. */
+function jamRapi(nilai: unknown): string | null {
+  const cocok = typeof nilai === 'string' ? nilai.trim().match(/^(\d{1,2})[.:](\d{2})$/) : null;
+  if (!cocok || Number(cocok[1]) > 23 || Number(cocok[2]) > 59) return null;
+  return `${cocok[1].padStart(2, '0')}.${cocok[2]}`;
+}
+
+/**
+ * Kapan suatu hal terjadi. Kalau pasien hanya bilang "tadi pagi", jamnya
+ * diperkirakan kode dan ditandai "jam_perkiraan".
+ */
+function kapan(o: Data): Data {
+  const hari = Number(o.hari_lalu ?? 0);
+  const waktu = (WAKTU as readonly unknown[]).includes(o.waktu) ? String(o.waktu) : null;
+  const jam = jamRapi(o.jam);
+  return {
+    hari_lalu: Number.isInteger(hari) && hari >= 0 && hari <= MAKS_HARI_LALU ? hari : 0,
+    jam: jam ?? (waktu ? JAM_WAKTU[waktu] : null),
+    jam_perkiraan: jam === null && waktu !== null,
+    waktu,
+  };
+}
+
+const objekDalam = (nilai: unknown, maks: number): Data[] =>
+  (Array.isArray(nilai) ? nilai : []).filter((x) => x && typeof x === 'object' && !Array.isArray(x)).slice(0, maks);
+
+/** Hanya huruf dan angka, supaya "Paramex" cocok dengan "para mex". */
+const hurufSaja = (nilai: string) => nilai.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+const laporBebas: Fitur = {
+  pakaiGambar: () => false,
+  validasi: (nilai) => {
+    const m = objek(nilai, 'masukan');
+    const sekarang = jamRapi(m.sekarang);
+    if (!sekarang) throw salah('sekarang harus jam HH.MM, misalnya 14.30.');
+    return {
+      teks: teks(m.teks, 'teks', 500),
+      sekarang,
+      obat_jadwal: daftar(m.obat_jadwal, 'obat_jadwal', 30).map((o, i) => teks(o, `obat_jadwal[${i}]`, 80)),
+    };
+  },
+  permintaan: (m) => ({
+    instruksi: ATURAN_DASAR,
+    suhu: 0.1,
+    bagian: [{
+      text: `Pasien melaporkan kesehatannya dengan suara. Ini hasil speech-to-text (bisa campur bahasa daerah atau salah ketik):
+"""${m.teks}"""
+
+Sekarang jam ${m.sekarang}. ${blokData('Obat di jadwal pasien', m.obat_jadwal)}
+
+Ambil hanya yang benar-benar disebut pasien. Jangan menebak dan jangan menambah angka.
+
+Format:
+{"obat":[{"nama":"obat batuk","nama_jadwal":null,"jumlah":null,"satuan":null,"hari_lalu":0,"jam":null,"waktu":null}],"tensi":[{"atas":120,"bawah":80,"hari_lalu":0,"jam":"07.30","waktu":"pagi"}],"gula":[{"nilai":110,"keterangan":"puasa","hari_lalu":0,"jam":null,"waktu":null}],"keluhan":null,"tidak_dicatat":[]}
+- "obat": hanya obat yang SUDAH diminum. Obat yang belum, lupa, atau tidak diminum jangan dimasukkan.
+  - "nama": nama obat seperti yang disebut pasien; null kalau pasien hanya bilang "sudah minum obat" tanpa nama.
+  - "nama_jadwal": salin persis dari daftar obat di jadwal kalau itu obat yang sama (boleh beda ejaan karena salah dengar); null kalau tidak ada di daftar. Obat dengan nama yang berbeda jangan disamakan.
+  - "jumlah" dan "satuan": hanya kalau pasien menyebutnya, misalnya 2 dan "tablet".
+- "tensi": angka atas dan bawah, misalnya "132/80" atau "132 per 80".
+- "gula": gula darah dalam mg/dL. "keterangan": "puasa", "sesudah makan", "sewaktu", atau null.
+- "hari_lalu": 0 untuk hari ini, 1 untuk kemarin, dan seterusnya.
+- "jam": format 24 jam HH.MM kalau pasien menyebut jam ("jam 8 malam" = "20.00"); selain itu null. Jam yang disebut sudah lewat, jadi pakai jam sekarang untuk menentukan pagi atau malam.
+- "waktu": "pagi", "siang", "sore", atau "malam" kalau disebut; selain itu null.
+- "keluhan": gejala yang dirasakan dengan kata-kata pasien ("pusing sejak pagi"); null kalau tidak ada.
+- "tidak_dicatat": hal lain soal obat atau kesehatan yang disebut tapi tidak masuk kolom di atas, misalnya "belum minum metformin"; [] kalau tidak ada.
+Bagian yang tidak disebut diisi [].`,
+    }],
+  }),
+  olah: (json, m) => {
+    const ucapan = hurufSaja(m.teks);
+    const tidakDicatat = daftarTeksAman(json.tidak_dicatat, 5, 120);
+
+    const obat = objekDalam(json.obat, 10).map((o) => {
+      const nama = typeof o.nama === 'string' && o.nama.trim() ? o.nama.trim().slice(0, 80) : null;
+      const namaJadwal = m.obat_jadwal.includes(o.nama_jadwal) ? o.nama_jadwal as string : null;
+      const jumlah = angkaPositif(o.jumlah, 20);
+      // Kata pertama nama obat harus terdengar di kalimat; kalau tidak, pasien diminta memeriksa.
+      const kataPertama = (namaJadwal ?? nama ?? '').split(/\s+/)[0];
+      return {
+        nama,
+        nama_jadwal: namaJadwal,
+        jumlah,
+        satuan: jumlah !== null && typeof o.satuan === 'string' && o.satuan.trim() ? o.satuan.trim().toLowerCase().slice(0, 20) : null,
+        ...kapan(o),
+        perlu_dicek: !kataPertama || !ucapan.includes(hurufSaja(kataPertama)),
+      };
+    });
+
+    const tensi = objekDalam(json.tensi, 5).flatMap((t) => {
+      const atas = Number(t.atas);
+      const bawah = Number(t.bawah);
+      if (![atas, bawah].every(Number.isInteger) || atas < 50 || atas > 260 || bawah < 30 || bawah > 160 || atas <= bawah) {
+        tidakDicatat.push(`Angka tensi ${String(t.atas).slice(0, 8)}/${String(t.bawah).slice(0, 8)} tidak wajar`);
+        return [];
+      }
+      // Angka yang tidak ada di kalimat (misalnya diucapkan dengan kata) wajib dicek pasien.
+      return [{ atas, bawah, ...kapan(t), perlu_dicek: angkaAsing([`${atas} ${bawah}`], m.teks).length > 0 }];
+    });
+
+    const gula = objekDalam(json.gula, 5).flatMap((g) => {
+      const nilai = Number(g.nilai);
+      if (!Number.isInteger(nilai) || nilai < 20 || nilai > 600) {
+        tidakDicatat.push(`Angka gula darah ${String(g.nilai).slice(0, 8)} tidak wajar`);
+        return [];
+      }
+      return [{
+        nilai,
+        keterangan: KETERANGAN_GULA.includes(g.keterangan) ? g.keterangan : null,
+        ...kapan(g),
+        perlu_dicek: angkaAsing([String(nilai)], m.teks).length > 0,
+      }];
+    });
+
+    return {
+      obat,
+      tensi,
+      gula,
+      keluhan: typeof json.keluhan === 'string' && json.keluhan.trim() ? json.keluhan.trim().slice(0, 200) : null,
+      tidak_dicatat: tidakDicatat,
+    };
+  },
+};
+
+// ---------------------------------------------------------------------------
 // AI-3 Ringkasan mingguan
 // ---------------------------------------------------------------------------
 
@@ -502,6 +634,7 @@ Pertanyaan pasien:
 export const FITUR: Record<string, Fitur> = {
   pindai_etiket: pindaiEtiket,
   lapor_suara: laporSuara,
+  lapor_bebas: laporBebas,
   ringkasan_mingguan: ringkasanMingguan,
   laporan_dokter: laporanDokter,
   penjelasan_obat: penjelasanObat,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/dose_log.dart';
 import '../../models/health_record.dart';
 import '../../models/voice_answer.dart';
+import '../../services/account_service.dart';
 import '../../services/ai_service.dart';
 import '../../services/health_record_service.dart';
 import '../../services/speech_service.dart';
@@ -12,10 +13,11 @@ import '../../utils.dart';
 import '../../widgets/common.dart';
 import '../../widgets/medication_widgets.dart';
 import 'dose_actions.dart';
+import 'voice_report_sheet.dart';
 
 /// Pilihan pasien dari lembar jawab suara.
 class VoiceAction {
-  const VoiceAction({this.status, this.complaint, this.confirmed = false});
+  const VoiceAction({this.status, this.complaint, this.confirmed = false, this.report});
 
   /// Jawaban untuk dosis, atau null jika hanya mencatat keluhan.
   final DoseStatus? status;
@@ -26,6 +28,10 @@ class VoiceAction {
   /// True jika pasien sudah mengonfirmasi di lembar ini, jadi "Lewati" tidak
   /// perlu ditanyakan lagi.
   final bool confirmed;
+
+  /// Kalimat yang juga menyebut angka tensi atau gula darah. Lembar ini hanya
+  /// menjawab satu dosis, jadi kalimatnya diteruskan ke lapor bebas.
+  final String? report;
 }
 
 /// AI-2 Lapor suara: pasien menjawab pengingat dengan suara.
@@ -55,6 +61,12 @@ Future<void> showVoiceAnswerSheet(
     builder: (_) => VoiceAnswerSheet(dose: dose, speech: speech ?? speechInput, ai: ai ?? aiService),
   );
   if (action == null || !context.mounted) return;
+  final report = action.report;
+  final patient = accounts.currentUser;
+  if (report != null && patient != null) {
+    await showVoiceReportSheet(context, patient, initialText: report, speech: speech, ai: ai);
+    return;
+  }
   await applyVoiceAction(context, dose, action);
 }
 
@@ -183,6 +195,12 @@ class _VoiceAnswerSheetState extends State<VoiceAnswerSheet> {
       return;
     }
 
+    // "Sudah, tensi saya 132/80" berisi lebih dari jawaban satu dosis.
+    if (mentionsMeasurement(transcript)) {
+      _finish(VoiceAction(report: transcript));
+      return;
+    }
+
     // Jawaban sederhana dipahami langsung di HP tanpa memakai kuota AI.
     final local = matchVoiceKeywords(transcript);
     if (local != null) {
@@ -295,7 +313,7 @@ class _VoiceAnswerSheetState extends State<VoiceAnswerSheet> {
     switch (_stage) {
       case _Stage.listening:
         return [
-          const _MicBadge(active: true),
+          const MicBadge(active: true),
           const SizedBox(height: 14),
           Text(
             _heard.isEmpty ? 'Mendengarkan…' : '“$_heard”',
@@ -348,7 +366,7 @@ class _VoiceAnswerSheetState extends State<VoiceAnswerSheet> {
 
       case _Stage.thinking:
         return [
-          _Heard(_heard),
+          HeardText(_heard),
           const SizedBox(height: 18),
           const Center(child: CircularProgressIndicator()),
           const SizedBox(height: 14),
@@ -368,8 +386,8 @@ class _VoiceAnswerSheetState extends State<VoiceAnswerSheet> {
 
       case _Stage.unclear:
         return [
-          const _MicBadge(active: false),
-          if (_heard.isNotEmpty) ...[const SizedBox(height: 14), _Heard(_heard)],
+          const MicBadge(active: false),
+          if (_heard.isNotEmpty) ...[const SizedBox(height: 14), HeardText(_heard)],
           const SizedBox(height: 12),
           Text(
             _message ?? '',
@@ -415,7 +433,7 @@ class _VoiceAnswerSheetState extends State<VoiceAnswerSheet> {
     };
 
     final header = <Widget>[
-      _Heard(answer.transcript),
+      HeardText(answer.transcript),
       const SizedBox(height: 14),
       Container(
         padding: const EdgeInsets.all(16),
@@ -544,8 +562,8 @@ class _VoiceAnswerSheetState extends State<VoiceAnswerSheet> {
 }
 
 /// Kalimat yang terdengar, ditulis apa adanya.
-class _Heard extends StatelessWidget {
-  const _Heard(this.text);
+class HeardText extends StatelessWidget {
+  const HeardText(this.text, {super.key});
 
   final String text;
 
@@ -560,8 +578,8 @@ class _Heard extends StatelessWidget {
   }
 }
 
-class _MicBadge extends StatelessWidget {
-  const _MicBadge({required this.active});
+class MicBadge extends StatelessWidget {
+  const MicBadge({super.key, required this.active});
 
   final bool active;
 

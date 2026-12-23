@@ -8,8 +8,10 @@ import '../models/doctor_report.dart';
 import '../models/label_scan.dart';
 import '../models/medicine_answer.dart';
 import '../models/voice_answer.dart';
+import '../models/voice_report.dart';
 import '../models/weekly_summary.dart';
 import '../supabase_config.dart';
+import '../utils.dart';
 
 /// Galat dari fitur AI. [message] aman ditampilkan ke pengguna.
 class AiException implements Exception {
@@ -74,6 +76,30 @@ class AiService {
         'obat': medicine.trim().length > 80 ? medicine.trim().substring(0, 80) : medicine.trim(),
     });
     return VoiceAnswer.fromAi(result, text);
+  }
+
+  /// AI-2 lapor bebas: mengambil obat yang diminum, tensi, gula darah, dan
+  /// keluhan dari satu kalimat. [scheduledMedicines] berisi nama obat di
+  /// jadwal pasien (tanpa nama pasien) supaya ejaan yang salah dengar tetap
+  /// dikenali.
+  Future<VoiceReport> understandReport(
+    String transcript, {
+    required List<String> scheduledMedicines,
+    required DateTime now,
+  }) async {
+    final text = transcript.trim();
+    if (text.isEmpty) throw const AiException('Laporan belum terdengar. Coba ulangi.');
+    // Batas Edge Function: 500 karakter, 30 obat, dan 80 karakter per nama.
+    final names = {
+      for (final name in scheduledMedicines)
+        if (name.trim().isNotEmpty) name.trim().length > 80 ? name.trim().substring(0, 80) : name.trim(),
+    };
+    final result = await _call('lapor_bebas', {
+      'teks': text.length > 500 ? text.substring(0, 500) : text,
+      'sekarang': formatTime(now),
+      'obat_jadwal': names.take(30).toList(),
+    });
+    return VoiceReport.fromAi(result, text);
   }
 
   /// AI-3: menuliskan angka seminggu yang sudah dihitung aplikasi menjadi

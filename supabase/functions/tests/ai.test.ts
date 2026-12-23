@@ -76,6 +76,80 @@ test('AI-2: keluhan disimpan dan maksud asing jadi tidak_jelas', async () => {
   assert.equal(dua.hasil.maksud, 'tidak_jelas');
 });
 
+const LAPORAN = {
+  teks: 'hari ini udah minum obat paramex sama amlodipin, tensi saya tadi pagi cek di jam 08.00 itu 132/80',
+  sekarang: '14.30',
+  obat_jadwal: ['Amlodipin 5 mg', 'Metformin 500 mg'],
+};
+
+test('AI-2 lapor bebas: obat, tensi, dan jam diambil dari satu kalimat', async () => {
+  const { fetchPalsu, panggilan } = geminiPalsu([{
+    status: 200,
+    teks: JSON.stringify({
+      obat: [
+        { nama: 'paramex', nama_jadwal: null, jumlah: null, satuan: null, hari_lalu: 0, jam: null, waktu: null },
+        { nama: 'amlodipin', nama_jadwal: 'Amlodipin 5 mg', hari_lalu: 0, jam: null, waktu: null },
+      ],
+      tensi: [{ atas: 132, bawah: 80, hari_lalu: 0, jam: '8:00', waktu: 'pagi' }],
+      gula: [], keluhan: null, tidak_dicatat: [],
+    }),
+  }]);
+  const res = await tanganiPermintaan(minta({ fitur: 'lapor_bebas', masukan: LAPORAN }), dep(fetchPalsu));
+  assert.equal(res.status, 200);
+  const { hasil } = await res.json();
+  assert.deepEqual(hasil.tensi, [
+    { atas: 132, bawah: 80, hari_lalu: 0, jam: '08.00', jam_perkiraan: false, waktu: 'pagi', perlu_dicek: false },
+  ]);
+  assert.deepEqual(hasil.obat.map((o: Record<string, unknown>) => [o.nama, o.nama_jadwal, o.perlu_dicek]), [
+    ['paramex', null, false],
+    ['amlodipin', 'Amlodipin 5 mg', false],
+  ]);
+  assert.deepEqual(hasil.gula, []);
+  const prompt = JSON.stringify(panggilan[0].body);
+  assert.match(prompt, /Metformin 500 mg/);
+  assert.match(prompt, /Sekarang jam 14\.30/);
+});
+
+test('AI-2 lapor bebas: karangan AI tidak lolos begitu saja', async () => {
+  const { fetchPalsu } = geminiPalsu([{
+    status: 200,
+    teks: JSON.stringify({
+      obat: [
+        // Nama jadwal yang tidak ada di daftar dibuang; obat yang tidak terdengar ditandai.
+        { nama: 'paramex', nama_jadwal: 'Paramex 500 mg', jumlah: '2', satuan: 'Tablet', hari_lalu: 99, jam: '25.00', waktu: 'pagi' },
+        { nama: null, nama_jadwal: 'Metformin 500 mg' },
+      ],
+      // 132 dan 80 ada di kalimat, 140/90 tidak, 13/80 tidak wajar.
+      tensi: [{ atas: 140, bawah: 90 }, { atas: 13, bawah: 80 }, 'rusak', null],
+      gula: [{ nilai: 5000 }, { nilai: 110, keterangan: 'entah' }],
+      keluhan: '  ',
+      tidak_dicatat: 'bukan daftar',
+    }),
+  }]);
+  const { hasil } = await (await tanganiPermintaan(minta({ fitur: 'lapor_bebas', masukan: LAPORAN }), dep(fetchPalsu))).json();
+  assert.deepEqual(hasil.obat, [
+    { nama: 'paramex', nama_jadwal: null, jumlah: 2, satuan: 'tablet', hari_lalu: 0, jam: '07.00', jam_perkiraan: true, waktu: 'pagi', perlu_dicek: false },
+    { nama: null, nama_jadwal: 'Metformin 500 mg', jumlah: null, satuan: null, hari_lalu: 0, jam: null, jam_perkiraan: false, waktu: null, perlu_dicek: true },
+  ]);
+  assert.deepEqual(hasil.tensi, [
+    { atas: 140, bawah: 90, hari_lalu: 0, jam: null, jam_perkiraan: false, waktu: null, perlu_dicek: true },
+  ]);
+  assert.deepEqual(hasil.gula, [
+    { nilai: 110, keterangan: null, hari_lalu: 0, jam: null, jam_perkiraan: false, waktu: null, perlu_dicek: true },
+  ]);
+  assert.equal(hasil.keluhan, null);
+  assert.deepEqual(hasil.tidak_dicatat, ['Angka tensi 13/80 tidak wajar', 'Angka gula darah 5000 tidak wajar']);
+});
+
+test('AI-2 lapor bebas: jam sekarang dan batas panjang diperiksa sebelum memanggil AI', async () => {
+  const { fetchPalsu, panggilan } = geminiPalsu([]);
+  for (const ubah of [{ sekarang: undefined }, { sekarang: '24.10' }, { teks: 'a'.repeat(501) }, { teks: ' ' }, { obat_jadwal: 'Amlodipin' }]) {
+    const res = await tanganiPermintaan(minta({ fitur: 'lapor_bebas', masukan: { ...LAPORAN, ...ubah } }), dep(fetchPalsu));
+    assert.equal(res.status, 400, JSON.stringify(ubah).slice(0, 60));
+  }
+  assert.equal(panggilan.length, 0);
+});
+
 test('Cadangan: 503 di model utama pindah ke model cadangan', async () => {
   const { fetchPalsu, panggilan } = geminiPalsu([
     { status: 503 },
