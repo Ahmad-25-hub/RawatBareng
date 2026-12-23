@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { amankanDosis, angkaAsing, ambilJson, PESAN_DOSIS } from '../ai/aman.ts';
+import { amankanDosis, angkaAsing, ambilJson, menyebutTakaran, PESAN_DOSIS, PESAN_TAKARAN } from '../ai/aman.ts';
 import { modelCadanganTerakhir, tanganiPermintaan } from '../ai/handler.ts';
 import type { Dependensi } from '../ai/handler.ts';
 import { buatPeriksaPengguna, kunciPublik } from '../ai/pengguna.ts';
@@ -372,17 +372,88 @@ test('AI-5: pertanyaan interaksi dijawab tetap tanpa memanggil AI', async () => 
   assert.equal(panggilan.length, 0);
 });
 
-test('AI-5: tidak tercantum memakai jawaban baku; tanpa etiket ditolak', async () => {
-  const { fetchPalsu } = geminiPalsu([{ status: 200, teks: '{"jawaban":"Mungkin aman untuk ibu hamil.","tercantum":false}' }]);
-  const res = await tanganiPermintaan(minta({
-    fitur: 'penjelasan_obat',
-    masukan: { pertanyaan: 'Aman untuk ibu hamil?', teks_etiket: 'Amlodipin 5 mg. Untuk menurunkan tekanan darah.' },
-  }), dep(fetchPalsu));
-  const { hasil } = await res.json();
-  assert.deepEqual(hasil, { jawaban: 'Informasi itu tidak tercantum di etiket. Silakan tanyakan ke apoteker.', tercantum: false });
+const tanyaObat = async (teks: string, masukan: Record<string, unknown>, fitur = 'penjelasan_obat') => {
+  const { fetchPalsu, panggilan } = geminiPalsu([{ status: 200, teks }]);
+  const res = await tanganiPermintaan(minta({ fitur, masukan }), dep(fetchPalsu));
+  return { status: res.status, isi: await res.json(), panggilan };
+};
 
-  const tanpaEtiket = await tanganiPermintaan(minta({ fitur: 'penjelasan_obat', masukan: { pertanyaan: 'Untuk apa?' } }), dep(fetchPalsu));
-  assert.equal(tanpaEtiket.status, 400);
+test('AI-5: jawaban dari etiket, dari pengetahuan umum, dan yang tidak diketahui dibedakan', async () => {
+  const etiket = { pertanyaan: 'Berapa kali?', obat: 'Amlodipin 5 mg', teks_etiket: 'Amlodipin 5 mg. 1 x sehari 1 tablet.' };
+  const dariEtiket = await tanyaObat('{"sumber":"etiket","jawaban":"Diminum 1 kali sehari 1 tablet."}', etiket);
+  assert.deepEqual(dariEtiket.isi.hasil, { jawaban: 'Diminum 1 kali sehari 1 tablet.', tercantum: true, sumber: 'etiket' });
+
+  const umum = await tanyaObat('{"sumber":"umum","jawaban":"Amlodipin 5 mg menurunkan tekanan darah."}', { pertanyaan: 'Untuk apa?', obat: 'Amlodipin 5 mg' });
+  assert.deepEqual(umum.isi.hasil, { jawaban: 'Amlodipin 5 mg menurunkan tekanan darah.', tercantum: false, sumber: 'umum' });
+  assert.equal(umum.panggilan[0].model, 'model-teks');
+
+  // AI mengaku membaca etiket padahal tidak ada: dianggap umum, takarannya dibuang.
+  const mengaku = await tanyaObat('{"sumber":"etiket","jawaban":"Menurunkan tekanan darah. Minum 5 mg sekali sehari."}', { pertanyaan: 'Untuk apa?', obat: 'Amlodipin 5 mg' });
+  assert.deepEqual(mengaku.isi.hasil, { jawaban: `Menurunkan tekanan darah. ${PESAN_TAKARAN}`, tercantum: false, sumber: 'umum' });
+
+  const interaksi = await tanyaObat('{"sumber":"interaksi","jawaban":"Aman kok."}', { pertanyaan: 'Boleh bareng paramex?', obat: 'Amlodipin' });
+  assert.equal(interaksi.isi.hasil.sumber, 'apoteker');
+  assert.doesNotMatch(interaksi.isi.hasil.jawaban, /Aman kok/);
+
+  const tidakTahu = await tanyaObat('{"sumber":"tidak_tahu","jawaban":"Mungkin vitamin."}', { pertanyaan: 'Untuk apa?', obat: 'Xyzabc' });
+  assert.deepEqual(tidakTahu.isi.hasil, { jawaban: 'Saya tidak punya informasi yang pasti soal itu. Silakan tanyakan ke apoteker.', tercantum: false, sumber: 'apoteker' });
+
+  const kosong = await tanyaObat('{}', { pertanyaan: 'Untuk apa?' });
+  assert.equal(kosong.status, 400);
+  assert.equal(kosong.panggilan.length, 0);
+});
+
+test('AI-5 ringkasan: tanpa etiket tidak ada takaran dan tidak ada yang ditandai dari etiket', async () => {
+  const jawaban = JSON.stringify({
+    dikenal: true,
+    nama: 'Amlodipin',
+    kegunaan: 'Membantu menurunkan tekanan darah.',
+    cara_minum: 'Bisa sebelum atau sesudah makan. Biasanya 5-10 mg sekali sehari.',
+    efek_samping: ['pusing', 'kaki bengkak', 'pusing'],
+    perhatian: ['Jangan menghentikan obat ini sendiri.', 'Maksimal dua tablet.', 'Bangun perlahan kalau pusing.'],
+    dari_etiket: ['kegunaan'],
+  });
+  const tanpa = await tanyaObat(jawaban, { obat: 'Amlodipin 5 mg' }, 'ringkasan_obat');
+  assert.equal(tanpa.status, 200);
+  assert.deepEqual(tanpa.isi.hasil, {
+    dikenal: true,
+    nama: 'Amlodipin 5 mg',
+    kegunaan: 'Membantu menurunkan tekanan darah.',
+    cara_minum: `Bisa sebelum atau sesudah makan. ${PESAN_TAKARAN}`,
+    efek_samping: ['pusing', 'kaki bengkak'],
+    perhatian: [PESAN_DOSIS, 'Bangun perlahan kalau pusing.'],
+    dari_etiket: [],
+  });
+
+  // Dengan foto: kolom dari etiket boleh menyebut takaran, kolom lain tetap tidak.
+  const dengan = await tanyaObat(
+    JSON.stringify({ ...JSON.parse(jawaban), cara_minum: '1 tablet sesudah makan.', kegunaan: 'Menurunkan tensi. Minum 5 mg.', dari_etiket: ['cara_minum', 'asing'] }),
+    { gambar: GAMBAR, tipe_gambar: 'image/png' },
+    'ringkasan_obat',
+  );
+  assert.equal(dengan.panggilan[0].model, 'model-visi');
+  assert.equal(dengan.isi.hasil.nama, 'Amlodipin');
+  assert.equal(dengan.isi.hasil.cara_minum, '1 tablet sesudah makan.');
+  assert.equal(dengan.isi.hasil.kegunaan, `Menurunkan tensi. ${PESAN_TAKARAN}`);
+  assert.deepEqual(dengan.isi.hasil.dari_etiket, ['cara_minum']);
+});
+
+test('AI-5 ringkasan: obat yang tidak dikenal tidak ditebak', async () => {
+  const { isi } = await tanyaObat('{"dikenal":false,"kegunaan":"Mungkin vitamin."}', { obat: 'Xyzabc' }, 'ringkasan_obat');
+  assert.equal(isi.hasil.dikenal, false);
+  assert.equal(isi.hasil.kegunaan, null);
+  const rusak = await tanyaObat('{"dikenal":true}', { obat: 'Amlodipin' }, 'ringkasan_obat');
+  assert.equal(rusak.status, 502);
+});
+
+test('menyebutTakaran: angka dosis kena, angka lain tidak', () => {
+  for (const k of ['Minum 500 mg.', 'Cukup dua tablet.', 'Diminum 2-3 kali sehari.', 'Minum sekali sehari.', 'Ulangi tiap 8 jam.', '3 x sehari']) {
+    assert.equal(menyebutTakaran(k, null), true, k);
+  }
+  for (const k of ['Diminum 30 menit sebelum makan.', 'Obat ini punya dua kegunaan.', 'Jangan digandakan.', 'Minum setiap hari di jam yang sama.']) {
+    assert.equal(menyebutTakaran(k, null), false, k);
+  }
+  assert.equal(menyebutTakaran('Amlodipin 5 mg menurunkan tensi.', 'amlodipin 5 mg'), false);
 });
 
 test('Keamanan: tanpa login 401, tanpa API key 500, fitur asing 400, JSON rusak 502', async () => {

@@ -53,6 +53,38 @@ export function amankanDosis(teks: string): string {
   return hasil.join(' ');
 }
 
+/** Pengganti kalimat AI yang menyebut takaran padahal tidak dibaca dari etiket. */
+export const PESAN_TAKARAN = 'Jumlah dan jam minumnya ikuti etiket atau anjuran dokter.';
+
+const BILANGAN = '(?:\\d+(?:[.,]\\d+)?|setengah|separuh|satu|dua|tiga|empat|lima|enam|delapan)';
+const RENTANG = `${BILANGAN}\\s*(?:(?:-|–|sampai|hingga|atau)\\s*${BILANGAN}\\s*)?`;
+const POLA_TAKARAN = [
+  new RegExp(`\\b${RENTANG}(?:mg|mcg|mikrogram|miligram|gram|g|ml|mililiter|tablet|kapsul|kaplet|pil|sendok|tetes|unit|semprot)\\b`, 'i'),
+  new RegExp(`\\b${RENTANG}(?:x|kali)\\s*(?:sehari|dalam sehari|per hari|setiap hari|seminggu|per minggu)\\b`, 'i'),
+  /\bsekali\s+(?:sehari|seminggu)\b/i,
+  new RegExp(`\\b(?:setiap|tiap)\\s+${RENTANG}jam\\b`, 'i'),
+];
+
+/** True kalau kalimat menyebut takaran. Kekuatan di nama obatnya sendiri ("Amlodipin 5 mg") tidak dihitung. */
+export function menyebutTakaran(kalimat: string, obat: string | null): boolean {
+  const isi = obat ? kalimat.toLowerCase().replaceAll(obat.toLowerCase(), ' ') : kalimat;
+  return POLA_TAKARAN.some((pola) => pola.test(isi));
+}
+
+/**
+ * Untuk jawaban dari pengetahuan umum AI: takaran tidak boleh berasal dari
+ * AI, jadi kalimatnya diganti. Prompt sudah melarangnya; ini lapisan kedua.
+ */
+export function amankanTakaran(teks: string, obat: string | null): string {
+  const hasil: string[] = [];
+  for (const k of teks.split(/(?<=[.!?])\s+/).filter((k) => k.trim())) {
+    const baru = menyebutTakaran(k, obat) ? PESAN_TAKARAN : k;
+    if (baru === PESAN_TAKARAN && hasil.includes(PESAN_TAKARAN)) continue;
+    hasil.push(baru);
+  }
+  return hasil.join(' ');
+}
+
 const POLA_ANGKA = /\d+(?:[.,]\d+)?/g;
 
 function daftarAngka(teks: string): number[] {

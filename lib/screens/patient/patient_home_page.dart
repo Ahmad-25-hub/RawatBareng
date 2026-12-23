@@ -414,7 +414,12 @@ class _MenuGrid extends StatelessWidget {
       (Icons.monitor_heart_rounded, 'Kesehatan', AppColors.blue, () => openHealthRecords(context, patient)),
       (Icons.event_available_rounded, 'Kontrol', AppColors.green, () => openControlPage(context, patient)),
       (Icons.people_alt_rounded, 'Keluarga', AppColors.primary, onOpenFamily),
-      (Icons.auto_awesome_rounded, 'Tanya Obat', AppColors.pink, () => showMedicineQuestionSheet(context)),
+      (
+        Icons.auto_awesome_rounded,
+        'Tanya Obat',
+        AppColors.pink,
+        () => showMedicineQuestionSheet(context, medicines: activeMedicineNames(patient.id)),
+      ),
     ];
 
     return GridView.count(

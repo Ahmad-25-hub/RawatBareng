@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rawat_bareng/data/demo_ids.dart';
 import 'package:rawat_bareng/models/app_user.dart';
 import 'package:rawat_bareng/screens/medication/medication_form_screen.dart';
 import 'package:rawat_bareng/screens/medication/medication_schedule_page.dart';
+import 'package:rawat_bareng/screens/medication/medicine_question_sheet.dart';
 import 'package:rawat_bareng/services/medication_schedule_service.dart';
 import 'package:rawat_bareng/services/medicine_stock_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -69,17 +71,24 @@ void main() {
     expect(find.textContaining('Glimepirid'), findsNothing);
   });
 
-  testWidgets('keluarga hanya bisa melihat jadwal obat', (tester) async {
+  testWidgets('keluarga: ketuk obat membuka ringkasan, bukan formulir', (tester) async {
+    // Membuka lembar tanya obat menghentikan suara dulu.
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      const MethodChannel('flutter_tts'),
+      (call) async => 1,
+    );
     final (schedules, stocks) = await services();
 
     await tester.pumpWidget(page(schedules, stocks, readOnly: true));
     await tester.pumpAndSettle();
+    expect(find.textContaining('Jadwal obat Ibu Siti'), findsOneWidget);
+    expect(find.text('Tambah obat'), findsNothing);
     await tester.tap(find.text('Amlodipin 5 mg'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Jadwal obat Ibu Siti'), findsOneWidget);
-    expect(find.text('Tambah obat'), findsNothing);
     expect(find.byType(MedicationFormScreen), findsNothing);
+    final sheet = tester.widget<MedicineQuestionSheet>(find.byType(MedicineQuestionSheet));
+    expect((sheet.medicineName, sheet.autoRead), ('Amlodipin 5 mg', false));
   });
 
   testWidgets('formulir menolak jadwal tanpa nama obat', (tester) async {

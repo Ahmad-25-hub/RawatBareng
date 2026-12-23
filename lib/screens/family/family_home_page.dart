@@ -18,6 +18,7 @@ import '../../widgets/stock_widgets.dart';
 import '../control/control_page.dart';
 import '../health/health_records_page.dart';
 import '../medication/medication_schedule_page.dart';
+import '../medication/medicine_question_sheet.dart';
 import '../stock/medicine_stock_page.dart';
 import 'link_patient_screen.dart';
 import 'weekly_summary_sheet.dart';
@@ -95,6 +96,8 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
                   ),
                   // Jadwal dari D2, status dari catatan minum pasien (D4).
                   TodayDosesCard(doses: todayDoses),
+                  const SizedBox(height: 12),
+                  MedicineSummaryCard(patient: patient),
                   const SectionTitle('Riwayat 7 hari'),
                   _WeekHistoryCard(patientId: patient.id),
                   SectionTitle(
@@ -126,6 +129,45 @@ class _FamilyHomePageState extends State<FamilyHomePage> {
           ),
         );
       },
+    );
+  }
+}
+
+/// AI-5 untuk keluarga: ringkasan dan tanya jawab tentang obat pasien.
+class MedicineSummaryCard extends StatelessWidget {
+  const MedicineSummaryCard({super.key, required this.patient});
+
+  final AppUser patient;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppCard(
+      key: const Key('family-medicine-summary'),
+      padding: const EdgeInsets.all(16),
+      onTap: () => showMedicineQuestionSheet(
+        context,
+        medicines: activeMedicineNames(patient.id),
+        autoRead: false,
+      ),
+      child: Row(
+        children: [
+          const SoftIcon(Icons.auto_awesome_rounded, color: AppColors.pink, size: 44),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Ringkasan obat', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                Text(
+                  'Kegunaan dan efek samping obat ${patient.shortName}',
+                  style: const TextStyle(color: AppColors.textSoft, fontSize: 13),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded, color: AppColors.textSoft),
+        ],
+      ),
     );
   }
 }

@@ -8,6 +8,7 @@ import '../../theme.dart';
 import '../../widgets/common.dart';
 import '../../widgets/medication_widgets.dart';
 import 'medication_form_screen.dart';
+import 'medicine_question_sheet.dart';
 
 void openMedicationSchedule(
   BuildContext context,
@@ -26,7 +27,7 @@ void openMedicationSchedule(
 /// Halaman jadwal obat (fitur D2).
 ///
 /// Pasien bisa menambah, mengubah, dan menghapus jadwal. Keluarga hanya
-/// melihat ([readOnly]).
+/// melihat ([readOnly]); mengetuk obat membuka ringkasannya (AI-5).
 class MedicationSchedulePage extends StatelessWidget {
   const MedicationSchedulePage({
     super.key,
@@ -81,7 +82,13 @@ class MedicationSchedulePage extends StatelessWidget {
               Widget card(MedicationSchedule schedule) => MedicationScheduleCard(
                 schedule: schedule,
                 today: today,
-                onTap: readOnly ? null : () => openForm(schedule),
+                onTap: readOnly
+                    ? () => showMedicineQuestionSheet(
+                        context,
+                        medicineName: schedule.displayName,
+                        autoRead: false,
+                      )
+                    : () => openForm(schedule),
               );
 
               return ListView(
@@ -91,7 +98,8 @@ class MedicationSchedulePage extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 14),
                       child: Text(
-                        'Jadwal obat ${patient.shortName}',
+                        'Jadwal obat ${patient.shortName}. Ketuk obat untuk '
+                        'melihat ringkasannya.',
                         style: const TextStyle(
                           color: AppColors.textSoft,
                           fontSize: 15,

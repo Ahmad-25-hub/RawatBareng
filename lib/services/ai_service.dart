@@ -123,22 +123,44 @@ class AiService {
     return result;
   }
 
-  /// AI-5: menjawab pertanyaan pasien hanya dari foto etiket atau brosur
-  /// ([photo]) atau dari teksnya ([labelText]).
-  Future<MedicineAnswer> explainMedicine(String question, {Uint8List? photo, String? labelText}) async {
+  /// AI-5: menjawab pertanyaan tentang [medicine]. Foto etiket atau brosur
+  /// ([photo]) tidak wajib, tetapi jawabannya lebih akurat.
+  Future<MedicineAnswer> explainMedicine(String question, {String? medicine, Uint8List? photo}) async {
     final text = question.trim();
     if (text.isEmpty) throw const AiException('Tulis atau ucapkan pertanyaannya dulu.');
-    final label = labelText?.trim() ?? '';
-    if (photo == null && label.isEmpty) {
-      throw const AiException('Foto etiket atau brosur obat dulu. Jawaban hanya diambil dari situ.');
-    }
     final result = await _call('penjelasan_obat', {
-      // Batas Edge Function: 300 dan 6000 karakter.
+      // Batas Edge Function: 300 karakter.
       'pertanyaan': text.length > 300 ? text.substring(0, 300) : text,
-      if (label.isNotEmpty) 'teks_etiket': label.length > 6000 ? label.substring(0, 6000) : label,
-      if (photo != null) ..._photoInput(photo),
+      ..._medicineInput(medicine, photo),
     });
     return MedicineAnswer.fromAi(result);
+  }
+
+  /// Ringkasan umum (tanpa etiket) selalu sama untuk obat yang sama, jadi
+  /// disimpan selama aplikasi terbuka supaya cepat dan hemat kuota.
+  final _summaries = <String, MedicineSummary>{};
+
+  /// AI-5: ringkasan kegunaan, cara minum, dan efek samping satu obat.
+  Future<MedicineSummary> summarizeMedicine({String? medicine, Uint8List? photo}) async {
+    final input = _medicineInput(medicine, photo);
+    final key = photo == null ? (input['obat'] as String).toLowerCase() : null;
+    final saved = _summaries[key];
+    if (saved != null) return saved;
+    final summary = MedicineSummary.fromAi(await _call('ringkasan_obat', input));
+    if (key != null && summary.known) _summaries[key] = summary;
+    return summary;
+  }
+
+  static Map<String, dynamic> _medicineInput(String? medicine, Uint8List? photo) {
+    final name = medicine?.trim() ?? '';
+    if (name.isEmpty && photo == null) {
+      throw const AiException('Pilih atau ketik nama obatnya dulu, atau foto etiketnya.');
+    }
+    return {
+      // Batas Edge Function: 100 karakter.
+      if (name.isNotEmpty) 'obat': name.length > 100 ? name.substring(0, 100) : name,
+      if (photo != null) ..._photoInput(photo),
+    };
   }
 
   /// Jenis gambar dari beberapa byte pertamanya. Null kalau bukan JPEG, PNG,

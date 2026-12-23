@@ -172,7 +172,7 @@ void showDoseSheet(BuildContext context, Dose dose) {
                   showMedicineQuestionSheet(context, medicineName: dose.schedule.displayName);
                 },
                 icon: const Icon(Icons.auto_awesome_rounded),
-                label: const Text('Tanya soal obat ini'),
+                label: const Text('Ringkasan & tanya obat ini'),
               ),
             ],
           ),

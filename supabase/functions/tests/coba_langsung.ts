@@ -8,6 +8,7 @@
 //   node supabase/functions/tests/coba_langsung.ts ringkasan_mingguan
 //   node supabase/functions/tests/coba_langsung.ts laporan_dokter
 //   node supabase/functions/tests/coba_langsung.ts penjelasan_obat "Obat ini untuk apa?"
+//   node supabase/functions/tests/coba_langsung.ts ringkasan_obat "Metformin 500 mg"
 import { existsSync, readFileSync } from 'node:fs';
 import { extname } from 'node:path';
 
@@ -68,6 +69,7 @@ const CONTOH: Record<string, () => unknown> = {
     pertanyaan: ['apakah pusing pagi ada hubungannya dengan obat'],
   }),
   penjelasan_obat: () => ({ pertanyaan: argumen ?? 'Obat ini untuk apa?', teks_etiket: ETIKET_CONTOH }),
+  ringkasan_obat: () => ({ obat: argumen ?? 'Amlodipin 5 mg' }),
 };
 
 if (!CONTOH[fitur]) {

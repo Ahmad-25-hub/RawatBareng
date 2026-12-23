@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:rawat_bareng/models/app_user.dart';
 import 'package:rawat_bareng/models/medicine_answer.dart';
+import 'package:rawat_bareng/screens/family/family_home_page.dart';
 import 'package:rawat_bareng/screens/medication/medicine_question_sheet.dart';
 import 'package:rawat_bareng/services/ai_service.dart';
 import 'package:rawat_bareng/services/elderly_mode_service.dart';
@@ -52,36 +54,43 @@ final photo = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
 );
 
+/// Hasil `ringkasan_obat` tanpa etiket.
+final ringkasan = <String, dynamic>{
+  'dikenal': true,
+  'nama': 'Amlodipin 5 mg',
+  'kegunaan': 'Membantu menurunkan tekanan darah.',
+  'cara_minum': 'Bisa sebelum atau sesudah makan.',
+  'efek_samping': ['pusing', 'kaki bengkak'],
+  'perhatian': ['Bangun perlahan kalau pusing.'],
+  'dari_etiket': <String>[],
+};
+
 void main() {
   group('Jawaban AI-5', () {
-    test('hanya "tercantum" yang dianggap jawaban dari etiket', () {
-      final listed = MedicineAnswer.fromAi({'jawaban': 'Untuk menurunkan tekanan darah.', 'tercantum': true});
-      expect((listed.text, listed.listed), ('Untuk menurunkan tekanan darah.', true));
+    test('asal jawaban: etiket, umum, atau apoteker', () {
+      MedicineAnswer parse(Map<String, dynamic> json) => MedicineAnswer.fromAi(json);
+      expect(parse({'jawaban': 'A', 'tercantum': true, 'sumber': 'etiket'}).source, AnswerSource.label);
+      expect(parse({'jawaban': 'A', 'tercantum': false, 'sumber': 'umum'}).source, AnswerSource.general);
+      expect(parse({'jawaban': 'A', 'tercantum': false, 'sumber': 'apoteker'}).source, AnswerSource.pharmacist);
 
-      final interaction = MedicineAnswer.fromAi({
-        'jawaban': 'Tanyakan ke apoteker apakah obat-obat ini aman diminum bersamaan.',
-        'tercantum': false,
-      });
-      expect((interaction.text, interaction.listed), ('Tanyakan ke apoteker apakah obat-obat ini aman diminum bersamaan.', false));
-
-      final empty = MedicineAnswer.fromAi({'jawaban': ' ', 'tercantum': true});
-      expect((empty.text, empty.listed), (MedicineAnswer.notListed, false));
+      final empty = parse({'jawaban': ' ', 'tercantum': true});
+      expect((empty.text, empty.source), (MedicineAnswer.unknown, AnswerSource.pharmacist));
     });
 
-    test('AiService mengirim pertanyaan dan foto; tanpa foto tidak memanggil AI', () async {
+    test('AiService: nama obat atau foto cukup salah satu', () async {
       final inputs = <Map<String, dynamic>>[];
       final ai = AiService(
         call: (feature, input) async {
           expect(feature, 'penjelasan_obat');
           inputs.add(input);
-          return {'jawaban': 'Untuk menurunkan tekanan darah.', 'tercantum': true};
+          return {'jawaban': 'Untuk menurunkan tekanan darah.', 'tercantum': false, 'sumber': 'umum'};
         },
       );
 
-      await expectLater(ai.explainMedicine('  ', photo: photo), throwsA(isA<AiException>()));
+      await expectLater(ai.explainMedicine('  ', medicine: 'Amlodipin'), throwsA(isA<AiException>()));
       await expectLater(
-        ai.explainMedicine('Obat ini untuk apa?'),
-        throwsA(isA<AiException>().having((e) => e.message, 'message', contains('Foto etiket'))),
+        ai.explainMedicine('Obat ini untuk apa?', medicine: ' '),
+        throwsA(isA<AiException>().having((e) => e.message, 'message', contains('nama obat'))),
       );
       await expectLater(
         ai.explainMedicine('Obat ini untuk apa?', photo: Uint8List.fromList([1, 2, 3])),
@@ -89,16 +98,36 @@ void main() {
       );
       expect(inputs, isEmpty);
 
-      final answer = await ai.explainMedicine(' Obat ini untuk apa? ${'a' * 400}', photo: photo);
-      expect(answer.listed, isTrue);
-      final input = inputs.single;
-      expect(input['pertanyaan'], hasLength(300));
-      expect(input['tipe_gambar'], 'image/png');
-      expect(base64Decode(input['gambar'] as String), photo);
-      expect(input.containsKey('teks_etiket'), isFalse);
+      await ai.explainMedicine('Untuk apa?', medicine: ' Amlodipin 5 mg ');
+      expect(inputs.single, {'pertanyaan': 'Untuk apa?', 'obat': 'Amlodipin 5 mg'});
 
-      await ai.explainMedicine('Untuk apa?', labelText: 'Amlodipin 5 mg. Indikasi: hipertensi.');
-      expect(inputs.last, {'pertanyaan': 'Untuk apa?', 'teks_etiket': 'Amlodipin 5 mg. Indikasi: hipertensi.'});
+      await ai.explainMedicine(' Obat ini untuk apa? ${'a' * 400}', photo: photo);
+      expect(inputs.last['pertanyaan'], hasLength(300));
+      expect(inputs.last['tipe_gambar'], 'image/png');
+      expect(base64Decode(inputs.last['gambar'] as String), photo);
+      expect(inputs.last.containsKey('obat'), isFalse);
+    });
+
+    test('ringkasan umum disimpan; dengan foto atau tidak dikenal selalu baru', () async {
+      final asked = <String?>[];
+      final ai = AiService(
+        call: (feature, input) async {
+          expect(feature, 'ringkasan_obat');
+          asked.add(input['obat'] as String?);
+          return input['obat'] == 'Xyz' ? {'dikenal': false} : ringkasan;
+        },
+      );
+      final first = await ai.summarizeMedicine(medicine: 'Amlodipin 5 mg');
+      expect(first.known, isTrue);
+      expect(first.speech, contains('informasi umum'));
+      await ai.summarizeMedicine(medicine: 'amlodipin 5 mg');
+      expect(asked, hasLength(1));
+
+      await ai.summarizeMedicine(medicine: 'Amlodipin 5 mg', photo: photo);
+      await ai.summarizeMedicine(photo: photo);
+      expect((await ai.summarizeMedicine(medicine: 'Xyz')).known, isFalse);
+      await ai.summarizeMedicine(medicine: 'Xyz');
+      expect(asked, hasLength(5));
     });
   });
 
@@ -120,6 +149,9 @@ void main() {
       Future<Uint8List?> Function(ImageSource source)? pickPhoto,
       double textScale = 1,
       Size size = const Size(400, 900),
+      String? medicineName = 'Amlodipin 5 mg',
+      List<String> medicines = const [],
+      bool autoRead = true,
     }) async {
       tester.view.physicalSize = size * 3;
       tester.view.devicePixelRatio = 3;
@@ -141,7 +173,9 @@ void main() {
               body: TextButton(
                 onPressed: () => showMedicineQuestionSheet(
                   context,
-                  medicineName: 'Amlodipin 5 mg',
+                  medicineName: medicineName,
+                  medicines: medicines,
+                  autoRead: autoRead,
                   ai: ai,
                   speech: speech,
                   pickPhoto: pickPhoto ?? (source) async => photo,
@@ -158,18 +192,128 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    /// Foto etiket, lalu buka kolom pertanyaan.
+    Future<void> photoThenAsk(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('question-camera')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('question-own')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('tanpa etiket: pilih obat, lihat ringkasan umum, lalu bertanya', (tester) async {
+      reply = () async => ringkasan;
+      await openSheet(tester, medicineName: null, medicines: ['Amlodipin 5 mg', 'Metformin 500 mg']);
+
+      await tester.tap(find.byKey(const Key('question-summary')));
+      await tester.pump();
+      expect(find.byKey(const Key('question-message')), findsOneWidget);
+      expect(inputs, isEmpty);
+
+      await tester.tap(find.text('Amlodipin 5 mg'));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('question-summary')));
+      await tester.pumpAndSettle();
+      expect(inputs.single, {'obat': 'Amlodipin 5 mg'});
+      expect(find.text('Membantu menurunkan tekanan darah.'), findsOneWidget);
+      expect(find.text('• pusing\n• kaki bengkak'), findsOneWidget);
+      expect(find.textContaining('lebih akurat kalau ada foto etiket'), findsOneWidget);
+      expect(find.text('Dari etiket'), findsNothing);
+      expect(spoken.single, contains('Membantu menurunkan tekanan darah.'));
+
+      reply = () async => {'jawaban': 'Bisa kapan saja.', 'tercantum': false, 'sumber': 'umum'};
+      await tester.ensureVisible(find.byKey(const Key('summary-ask')));
+      await tester.tap(find.byKey(const Key('summary-ask')));
+      await tester.pumpAndSettle();
+      expect(find.text('Tanpa etiket: jawaban umum'), findsOneWidget);
+      await tester.tap(find.text('Diminum sebelum atau sesudah makan?'));
+      await tester.pumpAndSettle();
+      expect(inputs.last, {'pertanyaan': 'Diminum sebelum atau sesudah makan?', 'obat': 'Amlodipin 5 mg'});
+      expect(find.text('Bisa kapan saja.'), findsOneWidget);
+      expect(find.textContaining('lebih akurat kalau ada foto etiket'), findsOneWidget);
+
+      // Ajakan memotret membuka pilihan foto lagi.
+      await tester.tap(find.byKey(const Key('question-add-label')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('question-camera')), findsOneWidget);
+    });
+
+    testWidgets('dengan etiket: tiap bagian diberi tanda asalnya', (tester) async {
+      reply = () async => {
+        ...ringkasan,
+        'dari_etiket': ['cara_minum'],
+      };
+      await openSheet(tester);
+      await tester.tap(find.byKey(const Key('question-camera')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('question-summary')));
+      await tester.pumpAndSettle();
+      expect(inputs.single.keys, containsAll(['obat', 'gambar']));
+      expect(find.text('Dari etiket'), findsOneWidget);
+      expect(find.text('Informasi umum'), findsNWidgets(3));
+    });
+
+    testWidgets('ganti obat membuang foto etiket obat sebelumnya', (tester) async {
+      await openSheet(tester, medicines: ['Amlodipin 5 mg', 'Metformin 500 mg']);
+      await tester.tap(find.byKey(const Key('question-camera')));
+      await tester.pumpAndSettle();
+      expect(find.text('Foto etiket siap'), findsOneWidget);
+      await tester.tap(find.text('Metformin 500 mg'));
+      await tester.pump();
+      expect(find.text('Foto etiket siap'), findsNothing);
+    });
+
+    testWidgets('keluarga: tidak dibacakan otomatis; obat tidak dikenal diberi tahu', (tester) async {
+      reply = () async => ringkasan;
+      await openSheet(tester, autoRead: false);
+      await tester.tap(find.byKey(const Key('question-summary')));
+      await tester.pumpAndSettle();
+      expect(spoken, isEmpty);
+      await tester.ensureVisible(find.byKey(const Key('summary-read')));
+      await tester.tap(find.byKey(const Key('summary-read')));
+      await tester.pump();
+      expect(spoken, hasLength(1));
+
+      await tester.tap(find.byKey(const Key('question-add-label')));
+      await tester.pumpAndSettle();
+      reply = () async => {'dikenal': false};
+      await tester.enterText(find.byKey(const Key('question-medicine')), 'Xyzabc');
+      await tester.tap(find.byKey(const Key('question-summary')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('belum dikenali'), findsOneWidget);
+    });
+
+    testWidgets('kartu di beranda keluarga membuka lembar ini', (tester) async {
+      // Membuka lembar tanya obat menghentikan suara dulu.
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        const MethodChannel('flutter_tts'),
+        (call) async => 1,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MedicineSummaryCard(
+              patient: AppUser(id: 'p1', name: 'Ibu Siti Aminah', email: 'siti@test.com', role: Role.pasien),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Kegunaan dan efek samping obat Ibu Siti'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('family-medicine-summary')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<MedicineQuestionSheet>(find.byType(MedicineQuestionSheet)).autoRead, isFalse);
+    });
+
     testWidgets('foto, pilih contoh pertanyaan, jawaban dibacakan', (tester) async {
       await openSheet(tester);
       expect(find.text('Amlodipin 5 mg'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('question-camera')));
-      await tester.pumpAndSettle();
+      await photoThenAsk(tester);
       expect(find.text('Foto etiket siap'), findsOneWidget);
 
       final answer = Completer<Map<String, dynamic>>();
       reply = () => answer.future;
       await tester.tap(find.text('Obat ini untuk apa?'));
       await tester.pump();
-      expect(find.text('AI sedang membaca etiket…'), findsOneWidget);
+      expect(find.text('AI sedang menyusun jawaban…'), findsOneWidget);
 
       answer.complete({'jawaban': 'Untuk menurunkan tekanan darah.', 'tercantum': true});
       await tester.pumpAndSettle();
@@ -183,17 +327,19 @@ void main() {
       expect(spoken, hasLength(2));
     });
 
-    testWidgets('tidak tertulis di etiket: arahkan ke apoteker', (tester) async {
-      reply = () async => {'jawaban': MedicineAnswer.notListed, 'tercantum': false};
+    testWidgets('AI tidak tahu: arahkan ke apoteker', (tester) async {
+      reply = () async => {'jawaban': MedicineAnswer.unknown, 'tercantum': false, 'sumber': 'apoteker'};
       await openSheet(tester);
       await tester.tap(find.byKey(const Key('question-gallery')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('question-own')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('question-field')), 'Boleh diminum dengan kopi?');
       await tester.tap(find.byKey(const Key('question-send')));
       await tester.pumpAndSettle();
 
-      expect(find.text(MedicineAnswer.notListed), findsOneWidget);
-      expect(find.text('Untuk hal yang tidak tertulis di etiket, tanyakan ke apoteker atau dokter.'), findsOneWidget);
+      expect(find.text(MedicineAnswer.unknown), findsOneWidget);
+      expect(find.text('Apoteker atau dokter bisa menjawab ini dengan pasti.'), findsOneWidget);
 
       // Tanya lagi memakai foto yang sama.
       await tester.tap(find.byKey(const Key('question-again')));
@@ -204,8 +350,7 @@ void main() {
 
     testWidgets('bertanya dengan suara', (tester) async {
       await openSheet(tester);
-      await tester.tap(find.byKey(const Key('question-camera')));
-      await tester.pumpAndSettle();
+      await photoThenAsk(tester);
       await tester.tap(find.byKey(const Key('question-mic')));
       await tester.pump();
       expect(find.text('Mendengarkan… silakan bertanya.'), findsOneWidget);
@@ -221,8 +366,7 @@ void main() {
     testWidgets('tanpa pengenal suara: diminta mengetik', (tester) async {
       speech = FakeSpeech(available: false);
       await openSheet(tester);
-      await tester.tap(find.byKey(const Key('question-camera')));
-      await tester.pumpAndSettle();
+      await photoThenAsk(tester);
       await tester.tap(find.byKey(const Key('question-mic')));
       await tester.pumpAndSettle();
       expect(find.text('Pengenal suara tidak tersedia di HP ini. Ketik pertanyaannya.'), findsOneWidget);
@@ -236,8 +380,7 @@ void main() {
     testWidgets('AI gagal: pesan tampil dan pertanyaan tetap ada', (tester) async {
       reply = () async => throw const AiException('Kuota AI hari ini sudah habis. Silakan isi secara manual.');
       await openSheet(tester);
-      await tester.tap(find.byKey(const Key('question-camera')));
-      await tester.pumpAndSettle();
+      await photoThenAsk(tester);
       await tester.tap(find.text('Apa efek sampingnya?'));
       await tester.pumpAndSettle();
       expect(find.text('Kuota AI hari ini sudah habis. Silakan isi secara manual.'), findsOneWidget);
@@ -249,8 +392,7 @@ void main() {
       final answer = Completer<Map<String, dynamic>>();
       reply = () => answer.future;
       await openSheet(tester);
-      await tester.tap(find.byKey(const Key('question-camera')));
-      await tester.pumpAndSettle();
+      await photoThenAsk(tester);
       await tester.tap(find.text('Obat ini untuk apa?'));
       await tester.pump();
       await tester.tap(find.text('Batal'));
@@ -281,7 +423,11 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      reply = () async => ringkasan;
       await tap(const Key('question-camera'));
+      await tap(const Key('question-summary'));
+      reply = () async => {'jawaban': 'Untuk menurunkan tekanan darah.', 'tercantum': true};
+      await tap(const Key('summary-ask'));
       await tester.enterText(find.byKey(const Key('question-field')), 'Obat ini untuk apa?');
       await tap(const Key('question-send'));
       expect(find.text('Untuk menurunkan tekanan darah.'), findsOneWidget);

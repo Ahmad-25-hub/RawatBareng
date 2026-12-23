@@ -109,10 +109,10 @@ class ElderlyHomePage extends StatelessWidget {
                   label: const Text('Catat tensi atau keluhan', style: TextStyle(fontSize: 18)),
                 ),
                 const SizedBox(height: 14),
-                // AI-5: jawaban hanya dari etiket atau brosur, lalu dibacakan.
+                // AI-5: ringkasan dan tanya jawab obat, lalu dibacakan.
                 OutlinedButton.icon(
                   key: const Key('elderly-question-button'),
-                  onPressed: () => showMedicineQuestionSheet(context),
+                  onPressed: () => showMedicineQuestionSheet(context, medicines: activeMedicineNames(user.id)),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(64),
                     foregroundColor: AppColors.text,

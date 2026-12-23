@@ -54,7 +54,7 @@ Future<void> showVoiceReportSheet(
     backgroundColor: Colors.transparent,
     builder: (_) => VoiceReportSheet(
       patientId: patient.id,
-      speech: speech ?? speechInput,
+      speech: speech ?? longSpeechInput,
       ai: ai ?? aiService,
       dosesOn: (day) => doseLogs.dosesOn(patient.id, day),
       initialText: initialText,
@@ -122,8 +122,14 @@ class VoiceReportSheet extends StatefulWidget {
 class _VoiceReportSheetState extends State<VoiceReportSheet> {
   static const _example = 'Contoh: "udah minum amlodipin, tensi tadi pagi jam delapan 132/80, agak pusing".';
 
+  /// Batas panjang laporan di Edge Function.
+  static const _maxLength = 500;
+
   var _stage = _Stage.listening;
   var _heard = '';
+
+  /// Pasien sudah menekan "Selesai bicara", kata terakhir sedang ditunggu.
+  var _finishing = false;
   String? _message;
 
   /// True jika AI yang gagal, jadi kalimat yang sama bisa dikirim lagi tanpa
@@ -168,6 +174,7 @@ class _VoiceReportSheetState extends State<VoiceReportSheet> {
     setState(() {
       _stage = _Stage.listening;
       _heard = '';
+      _finishing = false;
       _message = null;
     });
     final ok = await widget.speech.start(
@@ -197,6 +204,16 @@ class _VoiceReportSheetState extends State<VoiceReportSheet> {
     final attempt = ++_attempt;
     if (transcript.isEmpty) {
       _showUnclear('Laporan belum terdengar. Coba ulangi.');
+      return;
+    }
+    if (transcript.length > _maxLength) {
+      // Jangan dipotong diam-diam: bagian akhirnya bisa berisi angka penting.
+      setState(() {
+        _heard = transcript;
+        _typed.text = transcript;
+        _message = 'Laporannya terlalu panjang. Hapus bagian yang tidak perlu dulu, lalu tekan Lanjut.';
+        _stage = _Stage.typing;
+      });
       return;
     }
 
@@ -339,12 +356,30 @@ class _VoiceReportSheetState extends State<VoiceReportSheet> {
         style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
       )
     else
-      HeardText(_heard),
+      // Teks panjang digulung ke kata terakhir, supaya tombol tetap terlihat.
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 160),
+        child: SingleChildScrollView(reverse: true, child: HeardText(_heard)),
+      ),
     const SizedBox(height: 6),
-    const Text(_example, textAlign: TextAlign.center, style: TextStyle(color: AppColors.textSoft)),
+    Text(
+      _finishing
+          ? 'Sebentar, menunggu kata terakhir…'
+          : _heard.isEmpty
+          ? _example
+          : 'Masih mendengarkan. Boleh berhenti sejenak, tekan tombol kalau sudah selesai.',
+      textAlign: TextAlign.center,
+      style: const TextStyle(color: AppColors.textSoft),
+    ),
     const SizedBox(height: 16),
     FilledButton.icon(
-      onPressed: widget.speech.stop,
+      key: const Key('voice-report-stop'),
+      onPressed: _finishing
+          ? null
+          : () {
+              setState(() => _finishing = true);
+              widget.speech.stop();
+            },
       icon: const Icon(Icons.stop_rounded),
       label: const Text('Selesai bicara'),
     ),
@@ -353,7 +388,7 @@ class _VoiceReportSheetState extends State<VoiceReportSheet> {
 
   List<Widget> _typingContent() => [
     if (_message != null) ...[
-      InfoNote(icon: Icons.mic_off_rounded, text: _message!),
+      InfoNote(icon: Icons.info_outline_rounded, text: _message!),
       const SizedBox(height: 14),
     ],
     TextField(
@@ -362,7 +397,9 @@ class _VoiceReportSheetState extends State<VoiceReportSheet> {
       autofocus: true,
       minLines: 2,
       maxLines: 4,
-      maxLength: 500,
+      maxLength: _maxLength,
+      // Kelebihan huruf ditandai merah, bukan dipotong dari belakang.
+      maxLengthEnforcement: MaxLengthEnforcement.none,
       decoration: const InputDecoration(hintText: 'Contoh: udah minum amlodipin, tensi jam 08.00 132/80'),
     ),
     FilledButton.icon(

@@ -88,7 +88,7 @@ class MedicationScheduleCard extends StatelessWidget {
   final MedicationSchedule schedule;
   final DateTime today;
 
-  /// Diisi untuk pasien (membuka formulir ubah). Null untuk keluarga.
+  /// Pasien: membuka formulir ubah. Keluarga: membuka ringkasan obat (AI-5).
   final VoidCallback? onTap;
 
   @override

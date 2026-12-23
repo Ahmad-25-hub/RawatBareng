@@ -32,8 +32,13 @@ class FakeSpeech implements SpeechInput {
 
   void say(String text) => _onText?.call(text, true);
 
+  /// Kata yang sudah terdengar, tetapi pasien belum selesai bicara.
+  void partial(String text) => _onText?.call(text, false);
+
+  int stops = 0;
+
   @override
-  Future<void> stop() async {}
+  Future<void> stop() async => stops++;
 
   @override
   Future<void> cancel() async => _onText = null;
@@ -330,6 +335,44 @@ void main() {
       await tester.pumpAndSettle();
       expect(results.single!.items, hasLength(2));
       expect(results.single!.manual, isFalse);
+    });
+
+    testWidgets('selama belum menekan Selesai bicara, laporan belum dikirim', (tester) async {
+      await open(tester, size: const Size(360, 640));
+      speech.partial('tensi saya tadi pagi ${'dan seterusnya ' * 30}');
+      await tester.pump();
+      expect(find.textContaining('Masih mendengarkan'), findsOneWidget);
+      expect(calls, isEmpty);
+
+      // Teks panjang tidak mendorong tombol keluar layar.
+      final stop = find.byKey(const Key('voice-report-stop'));
+      expect(stop.hitTestable(), findsOneWidget);
+      await tester.tap(stop);
+      await tester.pump();
+      expect(speech.stops, 1);
+      expect(tester.widget<FilledButton>(stop).onPressed, isNull);
+
+      speech.say(kalimat);
+      await tester.pumpAndSettle();
+      expect(find.text('Simpan semua'), findsOneWidget);
+    });
+
+    testWidgets('laporan lebih dari 500 huruf tidak dipotong diam-diam', (tester) async {
+      final panjang = '${'hari ini saya jalan pagi ' * 22}tensi 132/80';
+      await open(tester);
+      speech.say(panjang);
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      expect(find.textContaining('terlalu panjang'), findsOneWidget);
+      final field = find.byKey(const Key('voice-report-field'));
+      String typed() => tester.widget<TextField>(field).controller!.text;
+      expect(typed(), panjang);
+
+      // Menghapus sebagian dari depan tidak ikut membuang angka di belakang.
+      final sebagian = panjang.substring(5);
+      expect(sebagian.length, greaterThan(500));
+      await tester.enterText(field, sebagian);
+      expect(typed(), sebagian);
     });
 
     testWidgets('baris yang tidak dicentang tidak ikut disimpan', (tester) async {

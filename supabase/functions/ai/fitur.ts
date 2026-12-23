@@ -1,10 +1,10 @@
-import { amankanDosis, angkaAsing } from './aman.ts';
+import { amankanDosis, amankanTakaran, angkaAsing, menyebutTakaran, PESAN_TAKARAN } from './aman.ts';
 import { GalatAI } from './galat.ts';
 import type { BagianPesan, PermintaanGemma } from './gemma.ts';
 
 /**
  * Lima fitur AI dari dokumen konsep (AI-2 punya dua: jawab pengingat dan lapor
- * bebas). Setiap fitur:
+ * bebas; AI-5 punya dua: penjelasan dan ringkasan obat). Setiap fitur:
  * 1. memeriksa masukan dari aplikasi,
  * 2. menyusun permintaan ke Gemma,
  * 3. memeriksa dan merapikan JSON dari Gemma sebelum dikirim ke aplikasi.
@@ -591,43 +591,124 @@ ${blokData('Data sejak kontrol terakhir', masukan)}`,
 };
 
 // ---------------------------------------------------------------------------
-// AI-5 Penjelasan obat
+// AI-5 Penjelasan dan ringkasan obat
 // ---------------------------------------------------------------------------
 
-const JAWABAN_TIDAK_TERCANTUM = 'Informasi itu tidak tercantum di etiket. Silakan tanyakan ke apoteker.';
+const JAWABAN_TIDAK_TAHU = 'Saya tidak punya informasi yang pasti soal itu. Silakan tanyakan ke apoteker.';
 const JAWABAN_INTERAKSI = 'Tanyakan ke apoteker apakah obat-obat ini aman diminum bersamaan.';
 const POLA_INTERAKSI = /(interaksi|obat lain|obat-obat|dua obat|kedua obat|dicampur|bersama(an)? (dengan )?obat|bareng(an)? (dengan )?obat|sekaligus dengan)/i;
+
+/** Nama obat dan/atau etiketnya. Etiket tidak wajib, tetapi jawabannya lebih akurat. */
+function obatAtauEtiket(m: Data): Data {
+  const obat = teksBoleh(m.obat, 'obat', 100);
+  const teksEtiket = teksBoleh(m.teks_etiket, 'teks_etiket', 6000);
+  const foto = m.gambar ? gambar(m) : null;
+  if (!obat && !teksEtiket && !foto) throw salah('Isi obat (nama obat), teks_etiket, atau gambar.');
+  return { obat, teks_etiket: teksEtiket, gambar: foto };
+}
+
+const adaEtiket = (masukan: Data) => Boolean(masukan.teks_etiket || masukan.gambar);
+
+const ATURAN_UMUM = `Aturan untuk informasi yang tidak dibaca dari etiket (pengetahuan umum):
+- Hanya sampaikan hal yang sudah umum diketahui dan biasa tertulis di brosur resmi obat itu.
+- Jangan menyebut angka dosis, jumlah tablet, atau berapa kali sehari. Untuk itu, arahkan ke etiket atau dokter.
+- Jangan membahas aman atau tidaknya diminum bersama obat lain.
+- Untuk ibu hamil atau menyusui, anak-anak, alergi, dan gangguan ginjal atau hati, arahkan ke dokter atau apoteker.
+- Kalau kamu tidak yakin obat apa itu, jangan menebak dari nama yang mirip.`;
+
+const blokObat = (masukan: Data) => [
+  masukan.obat && `Nama obat:\n"""${masukan.obat}"""`,
+  masukan.gambar && 'Foto etiket atau brosur terlampir.',
+  masukan.teks_etiket && `Teks etiket atau brosur:\n"""${masukan.teks_etiket}"""`,
+  masukan.obat && adaEtiket(masukan) && 'Kalau etiketnya ternyata untuk obat lain, abaikan etiketnya.',
+].filter(Boolean).join('\n\n');
+
+const permintaanObat = (masukan: Data, tugas: string): PermintaanGemma => {
+  const bagian: BagianPesan[] = [{ text: `${tugas}\n\n${ATURAN_UMUM}\n\n${blokObat(masukan)}` }];
+  if (masukan.gambar) bagian.push({ inlineData: masukan.gambar });
+  return { instruksi: ATURAN_DASAR, suhu: 0.1, bagian };
+};
+
+const teksUmum = (nilai: unknown, maks: number, obat: string | null): string | null =>
+  typeof nilai === 'string' && nilai.trim() ? teksAman(amankanTakaran(nilai.trim(), obat), maks) : null;
 
 const penjelasanObat: Fitur = {
   pakaiGambar: (masukan) => Boolean(masukan.gambar),
   validasi: (nilai) => {
     const m = objek(nilai, 'masukan');
-    const teksEtiket = teksBoleh(m.teks_etiket, 'teks_etiket', 6000);
-    const foto = m.gambar ? gambar(m) : null;
-    if (!teksEtiket && !foto) throw salah('Isi teks_etiket atau gambar. AI-5 hanya menjawab dari etiket atau brosur.');
-    return { pertanyaan: teks(m.pertanyaan, 'pertanyaan', 300), teks_etiket: teksEtiket, gambar: foto };
+    return { pertanyaan: teks(m.pertanyaan, 'pertanyaan', 300), ...obatAtauEtiket(m) };
   },
   // Dokumen konsep: interaksi obat tidak dicek dengan LLM.
   jawabTanpaAI: (masukan) =>
-    POLA_INTERAKSI.test(masukan.pertanyaan) ? { jawaban: JAWABAN_INTERAKSI, tercantum: false } : null,
-  permintaan: (masukan) => {
-    const bagian: BagianPesan[] = [{
-      text: `Jawab pertanyaan pasien HANYA dari teks etiket atau brosur obat yang diberikan${masukan.gambar ? ' (foto terlampir)' : ''}. Jangan memakai pengetahuanmu sendiri.
-Kalau jawabannya tidak tertulis di etiket atau brosur, isi "tercantum" dengan false.
+    POLA_INTERAKSI.test(masukan.pertanyaan)
+      ? { jawaban: JAWABAN_INTERAKSI, tercantum: false, sumber: 'apoteker' }
+      : null,
+  permintaan: (masukan) => permintaanObat(masukan, `Jawab pertanyaan pasien atau keluarganya tentang obat di bawah.
+"sumber":
+- "etiket" kalau jawabannya tertulis di etiket atau brosur yang diberikan. Selalu utamakan ini.
+- "umum" kalau tidak ada etiket atau tidak tertulis di sana, dan kamu menjawab dari pengetahuan umum.
+- "interaksi" kalau pertanyaannya tentang meminum obat ini bersama obat, jamu, atau suplemen lain.
+- "tidak_tahu" kalau kamu tidak yakin jawabannya, tidak mengenal obatnya, atau pertanyaannya bukan soal obat ini.
 "jawaban": 1-3 kalimat pendek yang enak dibacakan dengan suara.
 
-Format: {"jawaban":"...","tercantum":true}
+Format: {"sumber":"umum","jawaban":"..."}
 
-Pertanyaan pasien:
-"""${masukan.pertanyaan}"""${masukan.teks_etiket ? `\n\nTeks etiket atau brosur:\n"""${masukan.teks_etiket}"""` : ''}`,
-    }];
-    if (masukan.gambar) bagian.push({ inlineData: masukan.gambar });
-    return { instruksi: ATURAN_DASAR, suhu: 0.1, bagian };
+Pertanyaan:
+"""${masukan.pertanyaan}"""`),
+  olah: (json, masukan) => {
+    if (json.sumber === 'interaksi') return { jawaban: JAWABAN_INTERAKSI, tercantum: false, sumber: 'apoteker' };
+    if (json.sumber === 'etiket' && adaEtiket(masukan)) {
+      const jawaban = teksAman(json.jawaban, 600);
+      if (jawaban) return { jawaban, tercantum: true, sumber: 'etiket' };
+    } else if (json.sumber === 'etiket' || json.sumber === 'umum') {
+      const jawaban = teksUmum(json.jawaban, 600, masukan.obat);
+      if (jawaban) return { jawaban, tercantum: false, sumber: 'umum' };
+    }
+    return { jawaban: JAWABAN_TIDAK_TAHU, tercantum: false, sumber: 'apoteker' };
   },
-  olah: (json) => {
-    const tercantum = json.tercantum === true;
-    const jawaban = tercantum ? teksAman(json.jawaban, 600) : null;
-    return jawaban ? { jawaban, tercantum: true } : { jawaban: JAWABAN_TIDAK_TERCANTUM, tercantum: false };
+};
+
+const BAGIAN_RINGKASAN = ['kegunaan', 'cara_minum', 'efek_samping', 'perhatian'];
+
+const ringkasanObat: Fitur = {
+  pakaiGambar: (masukan) => Boolean(masukan.gambar),
+  validasi: (nilai) => obatAtauEtiket(objek(nilai, 'masukan')),
+  permintaan: (masukan) => permintaanObat(masukan, `Buat ringkasan singkat tentang obat di bawah untuk pasien dan keluarganya.
+Utamakan yang tertulis di etiket atau brosur kalau diberikan. Yang tidak tertulis di sana boleh dilengkapi dari pengetahuan umum.
+- "dikenal": false kalau kamu tidak yakin obat apa itu atau itu bukan obat; kolom lain boleh kosong.
+- "nama": nama obatnya.
+- "kegunaan": 1-2 kalimat pendek.
+- "cara_minum": 1-2 kalimat, misalnya sebelum atau sesudah makan.
+- "efek_samping": 2-4 efek samping yang umum, masing-masing beberapa kata saja.
+- "perhatian": 1-3 hal yang perlu diperhatikan, masing-masing satu kalimat pendek.
+- "dari_etiket": nama kolom yang isinya seluruhnya dibaca dari etiket atau brosur; [] kalau tidak ada.
+
+Format: {"dikenal":true,"nama":"...","kegunaan":"...","cara_minum":"...","efek_samping":["..."],"perhatian":["..."],"dari_etiket":[]}`),
+  olah: (json, masukan) => {
+    const nama = masukan.obat ?? teksAman(json.nama, 100);
+    if (json.dikenal !== true) {
+      return { dikenal: false, nama, kegunaan: null, cara_minum: null, efek_samping: [], perhatian: [], dari_etiket: [] };
+    }
+    const dariEtiket = BAGIAN_RINGKASAN.filter((b) =>
+      adaEtiket(masukan) && Array.isArray(json.dari_etiket) && json.dari_etiket.includes(b)
+    );
+    const isi = (b: string, maks: number) =>
+      dariEtiket.includes(b) ? teksAman(json[b], maks) : teksUmum(json[b], maks, nama);
+    // Di daftar, butir yang menyebut takaran dibuang karena kalimat penggantinya sudah ada di cara minum.
+    const butir = (b: string, maksItem: number, maksPanjang: number) => [...new Set(
+      daftarTeksAman(json[b], maksItem, maksPanjang).filter((t) => dariEtiket.includes(b) || !menyebutTakaran(t, nama)),
+    )];
+    const kegunaan = isi('kegunaan', 400);
+    if (!kegunaan) throw new GalatAI('JAWABAN_TIDAK_VALID', 'Ringkasan obat tidak lengkap.');
+    return {
+      dikenal: true,
+      nama,
+      kegunaan,
+      cara_minum: isi('cara_minum', 400) ?? PESAN_TAKARAN,
+      efek_samping: butir('efek_samping', 5, 120),
+      perhatian: butir('perhatian', 4, 250),
+      dari_etiket: dariEtiket,
+    };
   },
 };
 
@@ -638,4 +719,5 @@ export const FITUR: Record<string, Fitur> = {
   ringkasan_mingguan: ringkasanMingguan,
   laporan_dokter: laporanDokter,
   penjelasan_obat: penjelasanObat,
+  ringkasan_obat: ringkasanObat,
 };

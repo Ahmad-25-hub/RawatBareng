@@ -160,6 +160,12 @@ meneruskan kalimat yang menyebut angka tensi atau gula darah ke sini.
   diubah lewat tombol pensil. Bingkai kuning muncul kalau angka tidak ada di
   kalimat, jam hanya perkiraan, nama obat tidak jelas, atau jumlahnya beda
   dari jadwal.
+- **Rekaman tidak berhenti saat pasien diam sejenak.** Pengenal suara Android
+  selalu memutus sendiri setelah jeda beberapa detik, jadi
+  `ContinuousSpeechInput` menyambungnya lagi dan menggabungkan teksnya sampai
+  pasien menekan **Selesai bicara**. Mikrofon baru mati sendiri setelah 2 menit
+  tanpa kata baru. "Jawab dengan suara" tetap selesai sendiri setelah diam 4 detik.
+- Laporan lebih dari 500 huruf tidak dipotong; pasien diminta meringkasnya.
 - Kalau AI sibuk, "Coba lagi" mengirim kalimat yang sama tanpa bicara ulang.
 
 ### AI-3 di aplikasi
@@ -227,19 +233,26 @@ meneruskan kalimat yang menyebut angka tensi atau gula darah ke sini.
 
 | File | Isi |
 |---|---|
-| `lib/models/medicine_answer.dart` | `MedicineAnswer` dan contoh pertanyaan |
-| `lib/services/ai_service.dart` | `explainMedicine(pertanyaan, photo:)` |
-| `lib/screens/medication/medicine_question_sheet.dart` | Lembar "Tanya soal obat" |
+| `lib/models/medicine_answer.dart` | `MedicineAnswer`, `MedicineSummary`, dan contoh pertanyaan |
+| `lib/services/ai_service.dart` | `summarizeMedicine(...)` dan `explainMedicine(pertanyaan, ...)` |
+| `lib/screens/medication/medicine_question_sheet.dart` | Lembar "Ringkasan & tanya obat" |
 
 - Dibuka dari menu **Tanya Obat** di beranda, tombol **Tanya soal obat** di
-  mode lansia, dan **Tanya soal obat ini** di lembar detail dosis.
-- Pasien memotret etiket apotek atau brosur (diperkecil seperti AI-1), lalu
-  bertanya dengan suara atau ketikan, atau memilih contoh pertanyaan. Foto yang
-  sama dipakai untuk pertanyaan berikutnya.
-- Jawaban dibacakan (flutter_tts). Jika tidak tertulis di etiket, jawabannya
-  "tidak tercantum, tanyakan ke apoteker", ditampilkan dengan warna oranye.
+  mode lansia, dan **Ringkasan & tanya obat ini** di lembar detail dosis.
+- **Keluarga** membukanya dari kartu **Ringkasan obat** di beranda, atau dengan
+  mengetuk obat di halaman Jadwal obat. Untuk keluarga jawabannya tidak
+  dibacakan otomatis.
+- **Etiket tidak wajib.** Pilih obat dari jadwal atau ketik namanya, lalu
+  **Lihat ringkasan** atau **Tanya sendiri**. Tanpa etiket, isinya informasi
+  umum dari AI, diberi tanda, dan ada ajakan memotret etiket supaya lebih akurat.
+- Kalau etiket atau brosur difoto (diperkecil seperti AI-1), isinya dipakai
+  lebih dulu, dan foto yang sama dipakai untuk pertanyaan berikutnya. Bertanya
+  bisa dengan suara, ketikan, atau contoh pertanyaan.
+- Jawaban dibacakan (flutter_tts). Warna menunjukkan asalnya: hijau dari
+  etiket, biru informasi umum, oranye "tanyakan ke apoteker".
   Pertanyaan soal minum beberapa obat bersamaan dijawab Edge Function tanpa AI.
-- Tidak ada yang disimpan: setiap pertanyaan memakai satu request AI.
+- Setiap pertanyaan memakai satu request AI. Ringkasan tanpa etiket diingat
+  selama aplikasi terbuka, jadi membuka obat yang sama lagi langsung tampil.
 
 ## Format permintaan dan hasil
 
@@ -352,13 +365,22 @@ terendah yang dihitung kode. Pakai angka ini untuk tabel di PDF.
 
 ### AI-5 `penjelasan_obat`
 
-Masukan: `{"pertanyaan": "Obat ini untuk apa?", "teks_etiket": "..."}`, atau
-`gambar` + `tipe_gambar` berisi foto etiket/brosur.
+Masukan: `{"pertanyaan": "Obat ini untuk apa?", "obat": "Amlodipin 5 mg"}`.
+Boleh ditambah atau diganti `teks_etiket`, atau `gambar` + `tipe_gambar` berisi
+foto etiket/brosur. Minimal salah satu dari `obat` atau etiket harus ada.
 
-Hasil: `{"jawaban": "...", "tercantum": true}`. Kalau tidak tertulis di etiket,
-jawabannya selalu "Informasi itu tidak tercantum di etiket. Silakan tanyakan ke
-apoteker." Pertanyaan soal minum beberapa obat bersamaan dijawab tetap (tanya
-apoteker) tanpa memanggil AI.
+Hasil: `{"jawaban": "...", "tercantum": true, "sumber": "etiket"}`. `sumber`:
+`etiket`, `umum` (pengetahuan umum AI), atau `apoteker` (AI tidak tahu, atau
+pertanyaannya soal minum beberapa obat bersamaan; jawabannya kalimat tetap).
+
+### AI-5 `ringkasan_obat`
+
+Masukan: `obat` dan/atau etiket, sama seperti di atas.
+
+Hasil: `{"dikenal": true, "nama", "kegunaan", "cara_minum", "efek_samping": [...],
+"perhatian": [...], "dari_etiket": ["cara_minum"]}`. Kolom yang tidak ada di
+`dari_etiket` adalah informasi umum. `dikenal: false` berarti AI tidak yakin
+obat apa itu, dan kolom lainnya kosong.
 
 ### Kode galat
 
@@ -378,7 +400,10 @@ apoteker) tanpa memanggil AI.
 - Kalimat AI yang menyarankan mengubah dosis atau menghentikan obat diganti
   dengan "Untuk mengubah dosis atau menghentikan obat, tanyakan dulu ke dokter."
 - Angka di ringkasan dan laporan yang tidak ada di data masuk `perlu_dicek`.
-- AI-5 hanya menjawab dari etiket; interaksi obat tidak pernah dinilai AI.
+- AI-5 boleh memakai pengetahuan umum kalau etiketnya tidak ada, tetapi angka
+  dosis tidak pernah berasal dari situ: kalimatnya diganti "Jumlah dan jam
+  minumnya ikuti etiket atau anjuran dokter." Interaksi obat tidak pernah
+  dinilai AI.
 - Sapaan dibatasi daftar tetap supaya nama pasien tidak terkirim.
 
 ## Menguji
@@ -398,4 +423,5 @@ node supabase/functions/tests/coba_langsung.ts pindai_etiket path/ke/foto_etiket
 node supabase/functions/tests/coba_langsung.ts ringkasan_mingguan
 node supabase/functions/tests/coba_langsung.ts laporan_dokter
 node supabase/functions/tests/coba_langsung.ts penjelasan_obat "Obat ini untuk apa?"
+node supabase/functions/tests/coba_langsung.ts ringkasan_obat "Metformin 500 mg"
 ```
