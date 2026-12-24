@@ -159,4 +159,38 @@ void main() {
     expect(android.sessions, 1);
     expect(android.listening, isFalse);
   });
+
+  testWidgets('teks yang mulai dari kosong setelah jeda tidak menghapus kata lama', (tester) async {
+    await start(longSpeechInput);
+    await android.hear('saya sudah minum');
+    await tester.pump(const Duration(milliseconds: 200));
+    await android.hear('saya sudah minum amlodipin');
+    await tester.pump(const Duration(seconds: 1));
+    // Sesi yang sama, tetapi Android hanya mengirim kalimat baru.
+    await android.hear('tensi');
+    expect(texts.last, ('saya sudah minum amlodipin tensi', false));
+    await tester.pump(const Duration(milliseconds: 200));
+    await android.hear('tensi saya seratus tiga puluh');
+    await tester.pump(const Duration(milliseconds: 200));
+    await android.hear('tensi saya 132/80');
+    await tester.pump(const Duration(seconds: 1));
+    await android.hear('kaki agak pegal');
+    await longSpeechInput.stop();
+    await tester.pump(const Duration(seconds: 3));
+    expect(android.sessions, 1);
+    expect(texts.last, ('saya sudah minum amlodipin tensi saya 132/80 kaki agak pegal', true));
+  });
+
+  testWidgets('jawaban pendek juga tidak kehilangan kata sebelum jeda', (tester) async {
+    await start(speechInput);
+    await android.hear('sudah');
+    await tester.pump(const Duration(seconds: 1));
+    await android.hear('agak mual');
+    await android.hear('agak mual', isFinal: true);
+    await tester.pump(const Duration(seconds: 5));
+    // Batas tunggu hasil akhir milik paket speech_to_text.
+    await tester.pump(const Duration(seconds: 3));
+    expect(texts.last, ('sudah agak mual', true));
+    expect(ends, [null]);
+  });
 }

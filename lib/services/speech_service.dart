@@ -5,6 +5,8 @@ import 'package:speech_to_text/speech_recognition_error.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
+import 'speech_transcript.dart';
+
 /// Mendengarkan jawaban pasien dan mengubahnya menjadi teks (fitur AI-2).
 ///
 /// Memakai pengenal suara bawaan HP (Google di Android, Apple di iPhone,
@@ -39,7 +41,12 @@ class DeviceSpeechInput implements SpeechInput {
 
   void Function(String text, bool isFinal)? _onText;
   void Function(String? error)? _onEnd;
-  String _lastText = '';
+  final _transcript = SpeechTranscript();
+
+  /// Tidak ada kata baru selama ini berarti pasien sedang diam, jadi hasil
+  /// berikutnya bisa berupa kalimat baru.
+  static const pauseAfter = Duration(milliseconds: 700);
+  Timer? _pauseTimer;
 
   /// Lama mendengarkan paling lama, dan lama diam sebelum jawaban pendek
   /// dianggap selesai. Laporan panjang memakai [ContinuousSpeechInput].
@@ -68,9 +75,10 @@ class DeviceSpeechInput implements SpeechInput {
         _localeId = await _indonesianLocale();
       }
       _doneTimer?.cancel();
+      _pauseTimer?.cancel();
       _onText = onText;
       _onEnd = onEnd;
-      _lastText = '';
+      _transcript.clear();
       await _speech.listen(
         onResult: _handleResult,
         listenOptions: SpeechListenOptions(
@@ -106,9 +114,10 @@ class DeviceSpeechInput implements SpeechInput {
   @override
   Future<void> cancel() async {
     _doneTimer?.cancel();
+    _pauseTimer?.cancel();
     _onText = null;
     _onEnd = null;
-    _lastText = '';
+    _transcript.clear();
     try {
       await _speech.cancel();
     } catch (_) {}
@@ -127,11 +136,19 @@ class DeviceSpeechInput implements SpeechInput {
   }
 
   void _handleResult(SpeechRecognitionResult result) {
-    _lastText = result.recognizedWords;
+    // Hasil yang terlambat setelah selesai tidak ikut ke rekaman berikutnya.
+    if (_onEnd == null) return;
+    _transcript.add(
+      result.recognizedWords,
+      afterPause: !(_pauseTimer?.isActive ?? false),
+      segmentEnd: result.resultTypeValue == ResultType.intermediate,
+    );
+    _pauseTimer?.cancel();
     if (result.finalResult) {
       _finish(null);
     } else {
-      _onText?.call(_lastText, false);
+      _pauseTimer = Timer(pauseAfter, () {});
+      _onText?.call(_transcript.text, false);
     }
   }
 
@@ -156,12 +173,13 @@ class DeviceSpeechInput implements SpeechInput {
   /// berhenti karena galat atau mengirim status "selesai" lebih dulu.
   void _finish(String? error) {
     _doneTimer?.cancel();
+    _pauseTimer?.cancel();
     final onText = _onText;
     final onEnd = _onEnd;
     _onText = null;
     _onEnd = null;
-    final text = _lastText.trim();
-    _lastText = '';
+    final text = _transcript.text;
+    _transcript.clear();
     if (text.isNotEmpty) {
       onText?.call(text, true);
       onEnd?.call(null);
