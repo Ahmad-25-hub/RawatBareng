@@ -48,6 +48,7 @@ const CONTOH: Record<string, () => unknown> = {
   ringkasan_mingguan: () => ({
     sapaan: 'Ibu',
     periode: { mulai: '2026-12-07', selesai: '2026-12-13' },
+    dibuat: '2026-12-14',
     dosis: { diminum: 18, total: 21, terlewat: 3, ditunda: 2 },
     obat: [
       { nama: 'Amlodipin 5 mg', diminum: 7, total: 7, terlewat_pada: [] },

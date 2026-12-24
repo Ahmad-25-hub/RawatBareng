@@ -89,15 +89,15 @@ Map<String, dynamic> aiReply({List<String> needsCheck = const []}) => {
 
 void main() {
   group('Periode mingguan (AI-3)', () {
-    test('minggu lalu, atau minggu ini setelah Minggu pukul 20.00', () {
-      final kamis = WeekPeriod.latest(DateTime(2026, 12, 17, 9));
-      expect(kamis.start, DateTime(2026, 12, 7));
-      expect(kamis.end, DateTime(2026, 12, 13));
+    test('7 hari terakhir sampai kemarin, bergeser setiap hari', () {
+      final kamis = WeekPeriod.latest(DateTime(2026, 12, 24, 13, 1));
+      expect(kamis.label, '17–23 Des 2026');
+      expect(kamis.days, hasLength(7));
+      expect(kamis.summaryDay, DateTime(2026, 12, 24));
 
-      expect(WeekPeriod.latest(DateTime(2026, 12, 13, 19, 59)).start, DateTime(2026, 11, 30));
-      expect(WeekPeriod.latest(DateTime(2026, 12, 13, 20)).start, DateTime(2026, 12, 7));
-      expect(WeekPeriod.latest(DateTime(2026, 12, 14, 0, 10)).start, DateTime(2026, 12, 7));
-      expect(WeekPeriod.latest(DateTime(2026, 12, 7, 8)).start, DateTime(2026, 11, 30));
+      expect(WeekPeriod.latest(DateTime(2026, 12, 24, 23, 59)), kamis);
+      expect(WeekPeriod.latest(DateTime(2026, 12, 25)).label, '18–24 Des 2026');
+      expect(WeekPeriod.latest(DateTime(2027, 1, 3, 8)).label, '27 Des 2026 – 2 Jan 2027');
     });
 
     test('label periode', () {
@@ -148,6 +148,7 @@ void main() {
 
       expect(input['sapaan'], 'Ibu');
       expect(input['periode'], {'mulai': '2026-12-07', 'selesai': '2026-12-13'});
+      expect(input['dibuat'], '2026-12-14');
       expect(input['dosis'], {'diminum': 18, 'total': 20, 'terlewat': 2});
       expect((input['keluhan'] as List).single['isi'], hasLength(200));
       // Kontrol yang sudah lewat tidak dikirim.
@@ -204,7 +205,7 @@ void main() {
         },
       ),
       remote: remote,
-      clock: () => now ?? DateTime(2026, 12, 17, 9),
+      clock: () => now ?? DateTime(2026, 12, 14, 9),
       digest: (id, period, now) => sampleDigest(period, empty: empty),
       refreshData: () async => refreshes++,
     );
@@ -351,8 +352,8 @@ void main() {
       expect(reopened.stateOf(patientId), isNull);
     });
 
-    test('Minggu pukul 20.00 minggu berjalan mulai diringkas', () async {
-      var now = DateTime(2026, 12, 13, 19, 30);
+    test('hari berganti: ringkasan baru dibuat untuk periode yang bergeser', () async {
+      var now = DateTime(2026, 12, 14, 23, 55);
       final service = WeeklySummaryService(
         ai: AiService(call: (_, input) async => aiReply()),
         remote: remote,
@@ -362,12 +363,13 @@ void main() {
       );
       await service.init();
       await service.ensure(patientId, patient.name);
-      expect(service.stateOf(patientId)!.period.start, DateTime(2026, 11, 30));
+      expect(service.stateOf(patientId)!.period.start, DateTime(2026, 12, 7));
 
-      now = DateTime(2026, 12, 13, 20, 5);
+      now = DateTime(2026, 12, 15, 0, 5);
       expect(service.stateOf(patientId), isNull);
       await service.ensure(patientId, patient.name);
-      expect(service.stateOf(patientId)!.period.start, DateTime(2026, 12, 7));
+      expect(service.stateOf(patientId)!.period.start, DateTime(2026, 12, 8));
+      expect(remote.rows, hasLength(2));
     });
   });
 
@@ -379,7 +381,7 @@ void main() {
       final service = WeeklySummaryService(
         ai: AiService(call: (_, input) => answer.future),
         remote: FakeSummaryRemote(),
-        clock: () => DateTime(2026, 12, 17, 9),
+        clock: () => DateTime(2026, 12, 14, 9),
         digest: (id, period, now) => sampleDigest(period),
         refreshData: () async {},
       );
@@ -416,6 +418,35 @@ void main() {
       expect(find.text('Ringkasan AI'), findsNothing);
     });
 
+    testWidgets('aplikasi dibuka lagi besoknya: ringkasan hari itu dibuat', (tester) async {
+      var now = DateTime(2026, 12, 14, 9);
+      final service = WeeklySummaryService(
+        ai: AiService(call: (_, input) async => aiReply()),
+        remote: FakeSummaryRemote(),
+        clock: () => now,
+        digest: (id, period, now) => sampleDigest(period),
+        refreshData: () async {},
+      );
+      await service.init();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: WeeklySummaryBanner(patient: patient, service: service)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Ringkasan AI 7–13 Des 2026 siap'), findsOneWidget);
+
+      for (final state in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      now = DateTime(2026, 12, 15, 9);
+      for (final state in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Ringkasan AI 8–14 Des 2026 siap'), findsOneWidget);
+    });
+
     testWidgets('gagal: tombol Coba lagi memanggil AI lagi', (tester) async {
       var calls = 0;
       final service = WeeklySummaryService(
@@ -427,7 +458,7 @@ void main() {
           },
         ),
         remote: FakeSummaryRemote(),
-        clock: () => DateTime(2026, 12, 17, 9),
+        clock: () => DateTime(2026, 12, 14, 9),
         digest: (id, period, now) => sampleDigest(period),
         refreshData: () async {},
       );
@@ -447,11 +478,11 @@ void main() {
       expect(find.text('Ringkasan AI 7–13 Des 2026 siap'), findsOneWidget);
     });
 
-    testWidgets('tidak ada catatan minum minggu itu', (tester) async {
+    testWidgets('tidak ada catatan minum di periode itu', (tester) async {
       final service = WeeklySummaryService(
         ai: AiService(call: (_, input) async => throw StateError('AI tidak boleh dipanggil')),
         remote: FakeSummaryRemote(),
-        clock: () => DateTime(2026, 12, 17, 9),
+        clock: () => DateTime(2026, 12, 14, 9),
         digest: (id, period, now) => sampleDigest(period, empty: true),
         refreshData: () async {},
       );

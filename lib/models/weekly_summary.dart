@@ -1,7 +1,7 @@
 import '../utils.dart';
 import 'dose_log.dart';
 
-/// Satu minggu ringkasan (AI-3): Senin sampai Minggu.
+/// Tujuh hari yang diringkas (AI-3). Boleh mulai hari apa saja.
 class WeekPeriod {
   WeekPeriod(DateTime start)
     : start = dateOnly(start),
@@ -10,17 +10,12 @@ class WeekPeriod {
   final DateTime start;
   final DateTime end;
 
-  /// Dokumen konsep: keluarga menerima ringkasan setiap Minggu malam.
-  /// Mulai pukul ini, minggu yang sedang berjalan sudah boleh diringkas.
-  static const readyHour = 20;
+  /// Tujuh hari terakhir sampai kemarin. Hari ini tidak ikut karena dosisnya
+  /// belum lengkap. Periodenya bergeser setiap hari.
+  factory WeekPeriod.latest(DateTime now) => WeekPeriod(DateTime(now.year, now.month, now.day - 7));
 
-  /// Minggu terakhir yang sudah boleh diringkas pada [now]:
-  /// minggu ini jika sudah Minggu malam, selain itu minggu lalu.
-  factory WeekPeriod.latest(DateTime now) {
-    final monday = DateTime(now.year, now.month, now.day - (now.weekday - 1));
-    final thisWeekDone = now.weekday == DateTime.sunday && now.hour >= readyHour;
-    return WeekPeriod(thisWeekDone ? monday : DateTime(monday.year, monday.month, monday.day - 7));
-  }
+  /// Hari ringkasan ini dibuat: sehari setelah [end].
+  DateTime get summaryDay => DateTime(end.year, end.month, end.day + 1);
 
   List<DateTime> get days => [for (var i = 0; i < 7; i++) DateTime(start.year, start.month, start.day + i)];
 
@@ -100,7 +95,7 @@ class WeeklyDigest {
       medicines: medicines.values.toList(),
       stocks: [...stocks]..sort((a, b) => a.days.compareTo(b.days)),
       complaints: inPeriod,
-      nextControl: nextControl == null || dateOnly(nextControl).isBefore(period.end) ? null : dateOnly(nextControl),
+      nextControl: nextControl == null || !dateOnly(nextControl).isAfter(period.end) ? null : dateOnly(nextControl),
     );
   }
 
@@ -124,6 +119,8 @@ class WeeklyDigest {
   Map<String, dynamic> toAiInput(String greeting) => {
     'sapaan': greeting,
     'periode': {'mulai': isoDate(period.start), 'selesai': isoDate(period.end)},
+    // Supaya "kontrol ... hari lagi" dihitung dari hari ini, bukan dari akhir periode.
+    'dibuat': isoDate(period.summaryDay),
     'dosis': {'diminum': taken, 'total': total, 'terlewat': missed},
     'obat': [
       for (final m in medicines.take(20))

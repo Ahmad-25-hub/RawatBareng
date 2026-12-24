@@ -10,11 +10,15 @@
    5. `supabase/migrations/20261213000000_nama_klinik_untuk_keluarga.sql`
    6. `supabase/migrations/20261217000000_ringkasan_mingguan.sql` (AI-3)
    7. `supabase/migrations/20261221000000_laporan_dokter.sql` (AI-4)
-   8. `supabase/seed_demo.sql` (akun demo, jadwal obat, riwayat minum 7 hari,
+   8. `supabase/migrations/20261224000000_ringkasan_7_hari.sql` (AI-3, periode bebas)
+   9. `supabase/seed_demo.sql` (akun demo, jadwal obat, riwayat minum 7 hari,
       catatan kesehatan, jadwal kontrol;
       kata sandi `demo123`). Termasuk `dewi@demo.com` (kode `DEWI24`), pasien
       yang sengaja belum tertaut ke klinik untuk mencoba **Tambah pasien**.
       Aman dijalankan ulang setiap ada data demo baru.
+
+   Sebelum demo, jalankan `supabase/demo_riwayat_siti.sql` untuk mengisi hari
+   kosong di riwayat Ibu Siti (14 hari terakhir), sebelum aplikasi dibuka.
 2. Authentication → Sign In / Providers → Email: matikan **Confirm email**.
 3. Bagikan **Project URL** dan **publishable key** (Project Settings → API) ke anggota tim.
    Jangan bagikan atau memakai secret / service_role key di aplikasi.
@@ -55,8 +59,9 @@ keluarga). Pasien menyetujui, menolak, atau mencabut akses klinik di HP: tab
 Semua fitur AI lewat Edge Function `ai` (Gemma 4). Cara memasang secrets,
 deploy, dan memanggilnya dari Flutter ada di `docs/edge_function_ai.md`.
 
-AI-3 Ringkasan mingguan butuh tabel `weekly_summaries`
-(`20261217000000_ringkasan_mingguan.sql`). Tanpa tabel itu ringkasan tetap
+AI-3 Ringkasan 7 hari terakhir butuh tabel `weekly_summaries`
+(`20261217000000_ringkasan_mingguan.sql`, lalu
+`20261224000000_ringkasan_7_hari.sql`). Tanpa keduanya ringkasan tetap
 dibuat, tetapi hanya tersimpan di HP yang membuatnya.
 
 AI-4 Laporan untuk dokter butuh tabel `doctor_reports` dan `doctor_questions`
@@ -74,7 +79,7 @@ di HP, tetapi pertanyaan untuk dokter tidak bisa disimpan.
 | D6 Jadwal kontrol | Supabase (`ControlService`), pola D2; klinik juga bisa membuat jadwal |
 | D7 Catatan kesehatan | Supabase (`HealthRecordService`), antrean kirim saat offline |
 | D3 Pengingat, D8 Mode lansia | tetap di HP (khusus perangkat) |
-| AI-3 Ringkasan mingguan | Supabase (`WeeklySummaryService`), dibuat sekali per pasien per minggu |
+| AI-3 Ringkasan mingguan | Supabase (`WeeklySummaryService`), dibuat sekali per pasien per hari |
 | AI-4 Laporan untuk dokter | Supabase (`DoctorReportService`), satu laporan per jadwal kontrol, beserta pertanyaan |
 
 Saat memindahkan sebuah service:

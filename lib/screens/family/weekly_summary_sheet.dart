@@ -8,8 +8,9 @@ import '../../widgets/common.dart';
 
 /// Pita di beranda keluarga untuk ringkasan AI mingguan (AI-3).
 ///
-/// Saat pertama tampil, ringkasan minggu terakhir dicari di HP dan server;
-/// jika belum ada, AI menyusunnya sekali lalu menyimpannya.
+/// Isinya 7 hari terakhir sampai kemarin. Saat pertama tampil setiap hari,
+/// ringkasan dicari di HP dan server; jika belum ada, AI menyusunnya sekali
+/// lalu menyimpannya.
 class WeeklySummaryBanner extends StatefulWidget {
   const WeeklySummaryBanner({super.key, required this.patient, this.service});
 
@@ -24,6 +25,7 @@ class WeeklySummaryBanner extends StatefulWidget {
 
 class _WeeklySummaryBannerState extends State<WeeklySummaryBanner> {
   WeeklySummaryService get service => widget.service ?? weeklySummaries;
+  late final AppLifecycleListener _lifecycle;
 
   void _ensure() => service.ensure(widget.patient.id, widget.patient.name);
 
@@ -31,6 +33,14 @@ class _WeeklySummaryBannerState extends State<WeeklySummaryBanner> {
   void initState() {
     super.initState();
     _ensure();
+    // Aplikasi sering dibiarkan terbuka semalaman; besoknya periode berganti.
+    _lifecycle = AppLifecycleListener(onResume: _ensure);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
   }
 
   @override
@@ -45,7 +55,7 @@ class _WeeklySummaryBannerState extends State<WeeklySummaryBanner> {
       listenable: service,
       builder: (context, _) {
         final state = service.stateOf(widget.patient.id);
-        // Minggu berganti saat layar terbuka (Minggu pukul 20.00).
+        // Hari berganti saat layar terbuka.
         if (state == null) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted) _ensure();
@@ -77,7 +87,7 @@ class _WeeklySummaryBannerState extends State<WeeklySummaryBanner> {
             muted: true,
             onTap: () => service.retry(widget.patient.id, widget.patient.name),
           ),
-          _ => const _Banner(text: 'Memeriksa ringkasan mingguan…', busy: true),
+          _ => const _Banner(text: 'Memeriksa ringkasan 7 hari terakhir…', busy: true),
         };
       },
     );
@@ -275,7 +285,7 @@ class WeeklySummaryView extends StatelessWidget {
           const SizedBox(height: 20),
           const Align(
             alignment: Alignment.centerLeft,
-            child: Text('Saran untuk minggu depan', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            child: Text('Saran untuk keluarga', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           ),
           const SizedBox(height: 10),
           for (final tip in summary.suggestions)

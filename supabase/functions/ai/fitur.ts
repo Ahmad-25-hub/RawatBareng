@@ -397,7 +397,7 @@ Bagian yang tidak disebut diisi [].`,
 };
 
 // ---------------------------------------------------------------------------
-// AI-3 Ringkasan mingguan
+// AI-3 Ringkasan 7 hari terakhir
 // ---------------------------------------------------------------------------
 
 function validasiKeluhan(nilai: unknown, maks: number) {
@@ -416,6 +416,9 @@ const ringkasanMingguan: Fitur = {
     const mulai = tanggal(periode.mulai, 'periode.mulai');
     const selesai = tanggal(periode.selesai, 'periode.selesai');
     if (selisihHari(mulai, selesai) < 0 || selisihHari(mulai, selesai) > 31) throw salah('periode tidak masuk akal.');
+    // Hari ringkasan dibuat. Aplikasi versi lama tidak mengirimnya.
+    const dibuat = m.dibuat ? tanggal(m.dibuat, 'dibuat') : null;
+    if (dibuat && (selisihHari(selesai, dibuat) < 0 || selisihHari(selesai, dibuat) > 31)) throw salah('dibuat tidak masuk akal.');
 
     const d = objek(m.dosis, 'dosis');
     const total = bulat(d.total, 'dosis.total', 0, 1000);
@@ -443,25 +446,26 @@ const ringkasanMingguan: Fitur = {
     return {
       sapaan,
       periode: { mulai, selesai, jumlah_hari: selisihHari(mulai, selesai) + 1 },
+      ...(dibuat ? { dibuat } : {}),
       dosis: { diminum, total, terlewat, ditunda, persen_diminum: persen(diminum, total) },
       obat,
       stok,
       keluhan: validasiKeluhan(m.keluhan, 30),
-      kontrol_berikutnya: kontrol ? { tanggal: kontrol, hari_lagi: selisihHari(selesai, kontrol) } : null,
+      kontrol_berikutnya: kontrol ? { tanggal: kontrol, hari_lagi: selisihHari(dibuat ?? selesai, kontrol) } : null,
     };
   },
   permintaan: (masukan) => ({
     instruksi: ATURAN_DASAR,
     suhu: 0.3,
     bagian: [{
-      text: `Tulis ringkasan mingguan untuk keluarga pasien. Sebut pasien dengan "${masukan.sapaan}".
+      text: `Tulis ringkasan catatan minum obat untuk keluarga pasien. Sebut pasien dengan "${masukan.sapaan}" dan periodenya dengan "${masukan.dibuat ? `${masukan.periode.jumlah_hari} hari terakhir` : 'minggu ini'}".
 Semua angka sudah dihitung aplikasi. Salin angkanya apa adanya; jangan menghitung ulang dan jangan menulis angka yang tidak ada di data.
 - "ringkasan": 3-5 kalimat. Mulai dari jumlah dosis yang diminum, lalu pola yang terlihat (misalnya obat malam sering terlewat di akhir pekan), stok yang menipis (sisa 7 hari atau kurang), keluhan, dan jadwal kontrol kalau ada.
 - "saran": 1-3 tindakan praktis untuk keluarga, misalnya memajukan jam pengingat, menelepon pasien, menebus obat, atau mengurus rujukan.
 
 Format: {"ringkasan":"...","saran":["..."]}
 
-${blokData('Data minggu ini', masukan)}`,
+${blokData('Data periode ini', masukan)}`,
     }],
   }),
   olah: (json, masukan) => {

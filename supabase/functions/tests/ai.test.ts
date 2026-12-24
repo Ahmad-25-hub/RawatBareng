@@ -316,6 +316,24 @@ test('AI-3: persen dihitung kode, angka asing dan saran dosis ditangani', async 
   assert.match(prompt, /jumlah_hari/);
 });
 
+test('AI-3: hari menuju kontrol dihitung dari hari ringkasan dibuat', async () => {
+  const kirim = async (ubah: Record<string, unknown>) => {
+    const { fetchPalsu, panggilan } = geminiPalsu([{ status: 200, teks: '{"ringkasan":"Baik.","saran":[]}' }]);
+    const masukan = { ...RINGKASAN, periode: { mulai: '2026-12-17', selesai: '2026-12-23' }, kontrol_berikutnya: '2026-12-27', ...ubah };
+    const res = await tanganiPermintaan(minta({ fitur: 'ringkasan_mingguan', masukan }), dep(fetchPalsu));
+    const isi = panggilan[0]?.body.contents as Array<{ parts: Array<{ text: string }> }> | undefined;
+    return { status: res.status, prompt: isi?.[0].parts[0].text ?? '' };
+  };
+  const baru = await kirim({ dibuat: '2026-12-24' });
+  assert.match(baru.prompt, /"hari_lagi":\s*3\b/);
+  assert.match(baru.prompt, /"7 hari terakhir"/);
+  // Aplikasi versi lama tidak mengirim "dibuat".
+  const lama = await kirim({});
+  assert.match(lama.prompt, /"hari_lagi":\s*4\b/);
+  assert.match(lama.prompt, /"minggu ini"/);
+  assert.equal((await kirim({ dibuat: '2026-12-22' })).status, 400);
+});
+
 test('AI-3: nama pasien ditolak lewat sapaan, diminum > total ditolak', async () => {
   const { fetchPalsu } = geminiPalsu([]);
   const nama = await tanganiPermintaan(minta({ fitur: 'ringkasan_mingguan', masukan: { ...RINGKASAN, sapaan: 'Bu Siti' } }), dep(fetchPalsu));

@@ -93,10 +93,10 @@ Future<void> connectAccountData() async {
   );
 }
 
-/// AI-3: HP pasien yang punya keluarga ikut menyiapkan ringkasan mingguan
-/// begitu minggunya selesai, karena HP pasien punya data stok (D5) yang tidak
+/// AI-3: HP pasien yang punya keluarga ikut menyiapkan ringkasan 7 hari
+/// terakhir, karena HP pasien punya data stok (D5) yang tidak
 /// ada di HP keluarga. Jika keluarga lebih dulu membuatnya, ringkasan itu yang
-/// dipakai. Paling banyak sekali per minggu, dan tidak ditunggu.
+/// dipakai. Paling banyak sekali per hari, dan tidak ditunggu.
 void prepareWeeklySummary() {
   final user = accounts.currentUser;
   if (user == null || user.role != Role.pasien) return;

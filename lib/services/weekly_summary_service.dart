@@ -14,7 +14,7 @@ import 'medication_schedule_service.dart';
 import 'medicine_stock_service.dart';
 import 'weekly_summary_remote.dart';
 
-/// Keadaan ringkasan satu pasien untuk minggu terakhir.
+/// Keadaan ringkasan satu pasien untuk 7 hari terakhir.
 enum SummaryStatus {
   /// Sedang dicari di HP dan di server.
   checking,
@@ -23,7 +23,7 @@ enum SummaryStatus {
   generating,
   ready,
 
-  /// Belum ada dosis yang selesai minggu itu, jadi tidak ada yang diringkas.
+  /// Belum ada dosis yang selesai di periode itu, jadi tidak ada yang diringkas.
   noData,
 
   /// AI atau server gagal. [SummaryState.error] berisi pesan untuk pengguna.
@@ -44,13 +44,13 @@ typedef DigestBuilder = WeeklyDigest Function(String patientId, WeekPeriod perio
 
 /// Ringkasan mingguan untuk keluarga (fitur AI-3).
 ///
-/// Dokumen rencana AI: "Ringkasan dibuat sekali per minggu dan disimpan di
-/// Supabase". Urutannya:
+/// Isinya 7 hari terakhir sampai kemarin ([WeekPeriod.latest]), jadi ada
+/// ringkasan baru setiap hari. Urutannya:
 /// 1. Cari di salinan HP, lalu di tabel `weekly_summaries`.
 /// 2. Jika belum ada, ambil ulang data terbaru, hitung angka seminggu
 ///    ([WeeklyDigest]), lalu minta AI menuliskannya.
 /// 3. Simpan di server dan di HP. HP lain (keluarga lain, atau pasien)
-///    tinggal membaca, jadi AI hanya dipanggil sekali per pasien per minggu.
+///    tinggal membaca, jadi AI hanya dipanggil sekali per pasien per hari.
 ///
 /// Jika AI gagal, aplikasi lain tetap berjalan; kartu ringkasan menampilkan
 /// pesan dan tombol "Coba lagi". Tidak dicoba ulang otomatis supaya kuota
@@ -70,7 +70,7 @@ class WeeklySummaryService extends ChangeNotifier {
   static const storageKey = 'weekly_summaries_v1';
   static const ownerKey = 'weekly_summaries_owner_v1';
 
-  /// Salinan di HP cukup untuk beberapa pasien selama beberapa minggu.
+  /// Yang terbaru disimpan di HP, cukup untuk beberapa pasien selama beberapa hari.
   static const maxSaved = 30;
 
   final AiService _ai;
@@ -116,10 +116,10 @@ class WeeklySummaryService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Minggu yang sedang dibahas sekarang (lihat [WeekPeriod.latest]).
+  /// Periode yang diringkas hari ini (lihat [WeekPeriod.latest]).
   WeekPeriod get currentPeriod => WeekPeriod.latest(_clock());
 
-  /// Keadaan ringkasan minggu terakhir, atau null jika belum diperiksa
+  /// Keadaan ringkasan 7 hari terakhir, atau null jika belum diperiksa
   /// (panggil [ensure]).
   SummaryState? stateOf(String patientId) {
     final period = currentPeriod;
@@ -129,7 +129,7 @@ class WeeklySummaryService extends ChangeNotifier {
     return _states[key];
   }
 
-  /// Memastikan ringkasan minggu terakhir tersedia: dibaca dari HP atau
+  /// Memastikan ringkasan 7 hari terakhir tersedia: dibaca dari HP atau
   /// server, atau dibuat sekali lewat AI. Aman dipanggil berulang kali.
   ///
   /// [patientName] hanya dipakai untuk memilih sapaan (Ibu, Bapak, ...).

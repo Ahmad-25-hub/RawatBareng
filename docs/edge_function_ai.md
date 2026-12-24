@@ -179,15 +179,16 @@ meneruskan kalimat yang menyebut angka tensi atau gula darah ke sini.
 
 | File | Isi |
 |---|---|
-| `lib/models/weekly_summary.dart` | `WeekPeriod` (Senin–Minggu), `WeeklyDigest` (angka seminggu), `WeeklySummary` |
+| `lib/models/weekly_summary.dart` | `WeekPeriod` (7 hari sampai kemarin), `WeeklyDigest` (angka seminggu), `WeeklySummary` |
 | `lib/services/weekly_summary_service.dart` | Cari di HP/server, buat sekali lewat AI, simpan |
 | `lib/services/weekly_summary_remote.dart` | Tabel `weekly_summaries` |
 | `lib/screens/family/weekly_summary_sheet.dart` | Pita di beranda keluarga dan lembar ringkasan |
 | `supabase/migrations/20261217000000_ringkasan_mingguan.sql` | Tabel dan RLS |
+| `supabase/migrations/20261224000000_ringkasan_7_hari.sql` | Periode boleh mulai hari apa saja |
 
-- Satu ringkasan per pasien per minggu Senin–Minggu. Ringkasan minggu berjalan
-  tersedia mulai **Minggu pukul 20.00** (dokumen konsep: keluarga menerima
-  ringkasan setiap Minggu malam); sebelum itu yang tampil ringkasan minggu lalu.
+- Isinya **7 hari terakhir sampai kemarin** dan bergeser setiap hari, jadi
+  paling banyak satu ringkasan per pasien per hari. Hari ini tidak ikut karena
+  dosisnya belum lengkap. (Sebelum 24 Des 2026 periodenya Senin–Minggu.)
 - Angka dihitung aplikasi dari dosis yang sudah selesai (diminum, dilewati,
   atau tidak dijawab). AI hanya menuliskannya. Kotak angka di lembar ringkasan
   selalu memakai hitungan aplikasi; peringatan `perlu_dicek` ditampilkan
@@ -198,7 +199,7 @@ meneruskan kalimat yang menyebut angka tensi atau gula darah ke sini.
   dibaca semua orang; tabel tidak bisa diubah setelah terisi.
 - Sebelum menghitung, data terbaru diambil dulu dari server supaya ringkasan
   yang disimpan permanen tidak dihitung dari salinan lama.
-- Kalau tidak ada dosis yang selesai minggu itu, AI tidak dipanggil. Kalau AI
+- Kalau tidak ada dosis yang selesai di periode itu, AI tidak dipanggil. Kalau AI
   gagal, pita menampilkan pesan dan tombol **Coba lagi**; tidak dicoba ulang
   otomatis supaya kuota tidak habis.
 - Nama pasien tidak dikirim: sapaan dipilih dari gelar di nama (Ibu, Bapak,
@@ -335,12 +336,14 @@ angka atau nama obat yang tidak ada di kalimat diberi `perlu_dicek: true`.
 ### AI-3 `ringkasan_mingguan`
 
 Angka dihitung aplikasi, AI hanya menuliskannya. `sapaan` salah satu dari
-`Ibu`, `Bapak`, `Kakek`, `Nenek`, `Pasien`.
+`Ibu`, `Bapak`, `Kakek`, `Nenek`, `Pasien`. `dibuat` (boleh kosong) adalah hari
+ringkasan dibuat, dipakai untuk menghitung "kontrol ... hari lagi".
 
 ```json
 {
   "sapaan": "Ibu",
   "periode": {"mulai": "2026-12-07", "selesai": "2026-12-13"},
+  "dibuat": "2026-12-14",
   "dosis": {"diminum": 18, "total": 21, "terlewat": 3, "ditunda": 2},
   "obat": [{"nama": "Metformin 500 mg", "diminum": 11, "total": 14, "terlewat_pada": ["Sabtu malam"]}],
   "stok": [{"nama": "Amlodipin 5 mg", "sisa_hari": 4}],
